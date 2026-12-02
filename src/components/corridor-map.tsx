@@ -174,7 +174,7 @@ export function CorridorMap() {
   const c = COPY[mode];
   return (
     <div ref={ref} className="relative h-[220vh]">
-      <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-center gap-[13px] py-[13px] text-center md:gap-[21px]">
+      <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-start gap-[13px] pt-[21px] pb-[13px] md:pt-[34px] text-center md:gap-[21px]">
         <div className="relative inline-flex rounded-full border border-line bg-white p-1 text-sm">
           {(["bank", "arus"] as const).map((m) => (
             <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
