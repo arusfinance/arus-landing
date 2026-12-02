@@ -133,7 +133,7 @@ export default function App() {
         </div>
       </Frame>
 
-      <Frame className="bg-blue">
+      <Frame className="grid-white">
         <div className="grid gap-[13px] md:grid-cols-3 md:gap-[21px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
             <Reveal key={t} delay={i * 0.13} className="flex h-full flex-col rounded-lg bg-white p-[21px] shadow-[0_21px_55px_-34px_rgba(8,20,80,0.55)] md:p-[34px]">
