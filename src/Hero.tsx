@@ -11,25 +11,23 @@ const rise = (delay: number) => ({
 
 export function Hero() {
   return (
-    <section className="relative flex min-h-[100svh] items-center overflow-hidden md:min-h-[88vh]">
-      <FluidHalftone className="absolute inset-0 h-full w-full" />
-      <div className="relative mx-auto w-full max-w-6xl px-4 pt-28 pb-[38svh] md:pt-24 md:pb-24">
-        <motion.p {...rise(0)} className="font-mono text-xs tracking-[0.14em] text-sky uppercase">
-          Piloting with partners
-        </motion.p>
-        <motion.h1 {...rise(0.1)} className="mt-6 max-w-[14ch] text-[44px] leading-[1.02] font-semibold tracking-[-0.035em] text-paper md:text-[76px]">
-          Transact with crypto assets. Settle in local currency.
-        </motion.h1>
-        <motion.p {...rise(0.2)} className="mt-6 max-w-[46ch] text-lg text-mist">
-          Arus converts crypto assets at licensed exchanges and delivers rupiah or local currency to any bank account or e-wallet.
-        </motion.p>
-        <motion.div {...rise(0.3)} className="mt-10 flex flex-wrap items-center gap-6">
-          <a href={CONTACT} className="rounded-md bg-blue px-5 py-3 font-medium text-white transition-colors hover:bg-blue-hi">
-            Book a demo
-          </a>
-          <a href="#how" className="text-mist underline decoration-line underline-offset-4 hover:text-paper">
-            How it works
-          </a>
+    <section className="grid-bg border-b border-line px-4 pt-20 md:px-10">
+      <div className="mx-auto grid max-w-[1280px] items-center gap-6 border-x border-line bg-paper px-6 py-14 md:grid-cols-[1fr_1fr] md:px-12 md:py-20">
+        <div>
+          <motion.h1 {...rise(0)} className="font-display text-[42px] leading-[1.02] font-normal tracking-[-0.06em] md:text-[62px]">
+            Transact with crypto assets. Settle in local currency.
+          </motion.h1>
+          <motion.p {...rise(0.1)} className="mt-6 max-w-[48ch] text-lg text-mist">
+            Arus converts crypto assets at licensed exchanges and delivers rupiah or local currency to any bank account or e-wallet.
+          </motion.p>
+          <motion.div {...rise(0.2)} className="mt-8">
+            <a href={CONTACT} className="inline-block rounded-md bg-ink px-4 py-3 text-white transition-colors hover:bg-black">
+              Book a demo
+            </a>
+          </motion.div>
+        </div>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.2, delay: 0.2 }}>
+          <FluidHalftone className="aspect-square w-full md:aspect-[1/0.9]" />
         </motion.div>
       </div>
     </section>

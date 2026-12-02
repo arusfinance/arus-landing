@@ -33,7 +33,7 @@ function fluid(x: number, y: number, t: number) {
   return fbm(x + 1.7 * qx + t * 0.04, y + 1.7 * qy);
 }
 
-const SHADES = ["#16307a", "#1d3fa6", "#2a55d6", "#3d6bff", "#6a8fff", "#9cb8ff", "#cfdcff"];
+const SHADES = ["#c9d6ff", "#a6bbff", "#829dff", "#5f80ff", "#3d63f5", "#2a4fd6", "#1c3aa6"];
 
 export function FluidHalftone({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -51,11 +51,10 @@ export function FluidHalftone({ className }: { className?: string }) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const wide = w >= 900;
-      cell = wide ? 10 : 7;
-      cx0 = wide ? w * 0.76 : w * 0.5;
-      cy0 = wide ? h * 0.56 : h * 0.97;
-      rad = wide ? Math.min(w * 0.3, h * 0.5) : w * 0.8;
+      cell = w < 640 ? 6 : 8;
+      cx0 = w / 2;
+      cy0 = h / 2;
+      rad = Math.min(w, h) / 2;
     };
     resize();
     const ro = new ResizeObserver(resize);

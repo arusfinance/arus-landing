@@ -1,17 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --color-ink: #05070d;
-  --color-deep: #0a1020;
-  --color-line: #1a2236;
-  --color-paper: #eef2fb;
-  --color-mist: #98a2b8;
-  --color-sky: #9cb8ff;
-  --color-blue: #3d6bff;
-  --color-blue-hi: #5a82ff;
+  --color-paper: #fafbfd;
+  --color-ink: #16181d;
+  --color-mist: #5b6170;
+  --color-line: #e6e8ee;
+  --color-grid: #eef0f4;
+  --color-blue: #2f5bff;
+  --color-blue-hi: #1f47e0;
+  --color-night: #0f1117;
 }
 
 html { scroll-behavior: smooth; }
-body { background: var(--color-ink); color: var(--color-paper); -webkit-font-smoothing: antialiased; }
+body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
