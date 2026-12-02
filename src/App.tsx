@@ -72,8 +72,6 @@ export default function App() {
 
       <Hero />
 
-      <River />
-
       <Frame id="products">
         <Split title="Our products" sub="One layer from crypto asset to bank account. Convert, deliver, and route money without parking capital abroad." />
         <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
