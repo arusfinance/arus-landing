@@ -9,12 +9,10 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "hls.js": "^1.7.4",
     "lucide-react": "^1.86.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-use-measure": "^2.1.7",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
