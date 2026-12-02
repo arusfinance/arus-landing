@@ -56,11 +56,9 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
 
 .grid-white {
   background-color: var(--color-blue);
-  background-image:
-    linear-gradient(to right, #4d76ff 1px, transparent 1px),
-    linear-gradient(to bottom, #4d76ff 1px, transparent 1px);
-  background-size: 55px 55px;
-  animation: grid-drift 3s linear infinite;
+  background-image: repeating-linear-gradient(-45deg, #4069ff 0 13px, transparent 13px 34px);
+  background-size: 48.08px 48.08px;
+  animation: stripe-drift 1.6s linear infinite;
 }
-@keyframes grid-drift { to { background-position: 55px 55px; } }
+@keyframes stripe-drift { to { background-position: 48.08px 0; } }
 @media (prefers-reduced-motion: reduce) { .grid-white { animation: none; } }
