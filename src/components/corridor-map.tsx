@@ -43,7 +43,7 @@ const thin = { fill: "none", stroke: "currentColor", vectorEffect: "non-scaling-
 function Map({ mode }: { mode: "bank" | "arus" }) {
   const bank = mode === "bank";
   return (
-    <svg viewBox={`-3 -5 ${data.w + 6} ${data.h + 9}`} className="h-auto w-full text-blue" aria-hidden="true">
+    <svg viewBox={`-3 -5 ${data.w + 6} ${data.h + 9}`} className={`h-auto w-full transition-colors duration-500 ${bank ? "text-[#8b92a3]" : "text-blue"}`} aria-hidden="true">
       {data.points.map(([x, y], i) => (
         <circle key={i} cx={x} cy={y} r={0.24} fill="currentColor" opacity={0.18} />
       ))}
@@ -179,7 +179,7 @@ export function CorridorMap() {
         <div className="relative inline-flex rounded-full border border-line bg-white p-1 text-sm">
           {(["bank", "arus"] as const).map((m) => (
             <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
-              {mode === m && <motion.span layoutId="map-pill" className="absolute inset-0 -z-10 rounded-full bg-blue" transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
+              {mode === m && <motion.span layoutId="map-pill" className={`absolute inset-0 -z-10 rounded-full transition-colors duration-500 ${m === "bank" ? "bg-[#8b92a3]" : "bg-blue"}`} transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
               {COPY[m].label}
             </button>
           ))}
@@ -191,7 +191,7 @@ export function CorridorMap() {
                 <ul className="order-last grid grid-cols-2 gap-x-[21px] gap-y-[6px] text-left text-[11px] leading-tight text-mist md:flex md:flex-wrap md:justify-center md:gap-x-[34px] md:text-[13px] lg:order-none lg:grid lg:grid-cols-1 lg:gap-y-[10px]">
           {c.legend.map(([k, t]) => (
             <li key={t} className="flex items-center gap-[6px]">
-              <svg viewBox="0 0 24 16" className="h-3 w-[18px] shrink-0 text-blue md:h-4 md:w-6" aria-hidden="true">
+              <svg viewBox="0 0 24 16" className={`h-3 w-[18px] shrink-0 md:h-4 md:w-6 ${mode === "bank" ? "text-[#8b92a3]" : "text-blue"}`} aria-hidden="true">
                 {k === "hub" && <circle cx="12" cy="8" r="4" fill="currentColor" />}
                 {k === "city" && <circle cx="12" cy="8" r="3.2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />}
                 {k === "bar" && <rect x="9" y="1" width="6" height="14" rx="1" fill="currentColor" fillOpacity="0.6" />}
