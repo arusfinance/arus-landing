@@ -174,7 +174,8 @@ export function CorridorMap() {
   const c = COPY[mode];
   return (
     <div ref={ref} className="relative h-[220vh]">
-      <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-start gap-[13px] pt-[21px] pb-[13px] md:pt-[34px] text-center md:gap-[21px]">
+      <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-start gap-[13px] pt-[21px] pb-[13px] text-center md:gap-[21px] md:pt-[34px] lg:grid lg:grid-cols-[1fr_1.618fr] lg:content-center lg:items-center lg:gap-x-[55px] lg:gap-y-0 lg:py-[21px] lg:text-left">
+        <div className="contents lg:flex lg:flex-col lg:items-start lg:gap-[21px]">
         <div className="relative inline-flex rounded-full border border-line bg-white p-1 text-sm">
           {(["bank", "arus"] as const).map((m) => (
             <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
@@ -185,12 +186,9 @@ export function CorridorMap() {
         </div>
         <motion.div key={mode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="max-w-[618px]">
           <h3 className="font-display text-[24px] leading-[1.05] tracking-[-0.04em] md:text-[34px]">{c.title}</h3>
-          <p className="mx-auto mt-[5px] max-w-[52ch] text-[13px] leading-[1.5] text-mist md:mt-[8px] md:text-[15px]">{c.body}</p>
+          <p className="mx-auto mt-[5px] max-w-[52ch] text-[13px] leading-[1.5] text-mist md:mt-[8px] md:text-[15px] lg:mx-0">{c.body}</p>
         </motion.div>
-        <div className="w-full" style={{ maxWidth: "min(100%, calc((100svh - 64px - 300px) * 1.27))" }}>
-          <Map mode={mode} />
-        </div>
-        <ul className="grid grid-cols-2 gap-x-[21px] gap-y-[6px] text-left text-[11px] leading-tight text-mist md:flex md:flex-wrap md:justify-center md:gap-x-[34px] md:text-[13px]">
+                <ul className="order-last grid grid-cols-2 gap-x-[21px] gap-y-[6px] text-left text-[11px] leading-tight text-mist md:flex md:flex-wrap md:justify-center md:gap-x-[34px] md:text-[13px] lg:order-none lg:grid lg:grid-cols-1 lg:gap-y-[10px]">
           {c.legend.map(([k, t]) => (
             <li key={t} className="flex items-center gap-[6px]">
               <svg viewBox="0 0 24 16" className="h-3 w-[18px] shrink-0 text-blue md:h-4 md:w-6" aria-hidden="true">
@@ -205,7 +203,11 @@ export function CorridorMap() {
             </li>
           ))}
         </ul>
-        <p className="font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase">Illustrative</p>
+        <p className="order-last font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase lg:order-none">Illustrative</p>
+        </div>
+        <div className="mx-auto w-full map-fit">
+          <Map mode={mode} />
+        </div>
       </div>
     </div>
   );

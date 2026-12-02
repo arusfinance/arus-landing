@@ -63,3 +63,6 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
 }
 @keyframes wave-drift { to { background-position: 89px 0; } }
 @media (prefers-reduced-motion: reduce) { .grid-white { animation: none; } }
+
+.map-fit { max-width: min(100%, calc((100svh - 64px - 300px) * 1.27)); }
+@media (min-width: 1024px) { .map-fit { max-width: min(100%, calc((100svh - 64px - 42px) * 1.27)); } }
