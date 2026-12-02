@@ -117,12 +117,13 @@ export default function App() {
         <Split title="Built for money that has to cross borders." sub="From a single transfer to high-volume flows." />
         <div className="grid grid-flow-dense gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           {uses.map(({ art: Art, title, body }, i) => {
-            const big = i === 2, wide = i === 0, tilt = i === 3;
+            const big = i === 2, wide = i === 0;
+            const tilt = i === 1 ? "-rotate-[2.5deg] hover:rotate-0" : i === 3 ? "rotate-[2.5deg] hover:rotate-0" : "";
             return (
               <Reveal
                 key={title}
                 delay={i * 0.08}
-                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,rotate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""} ${tilt ? "rotate-[2.5deg] hover:rotate-0" : ""}`}
+                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,rotate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""} ${tilt}`}
               >
                 <div className={big ? "min-h-[233px] flex-1 text-white" : wide ? "h-[144px] text-blue" : "aspect-[1.618/1] text-blue"}><Art /></div>
                 <div className={`mt-[21px] border-t pt-[21px] ${big ? "border-white/25" : "border-line"}`}>
@@ -139,7 +140,7 @@ export default function App() {
         <div className="grid gap-[55px] md:grid-cols-3 md:gap-[34px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
             <Reveal key={t} delay={i * 0.13} className={`group relative border-t border-ink pt-[34px] ${i === 1 ? "md:translate-y-[34px]" : ""}`}>
-              {i === 0 && <Sticker className="absolute -top-[13px] right-0">Zero idle cash</Sticker>}
+              {i === 1 && <Sticker className="absolute -top-[13px] left-1/2 -translate-x-1/2 !rotate-0 hover:!rotate-0">Zero idle cash</Sticker>}
               <div className="mb-[21px]"><Icon /></div>
               <h3 className="font-display text-[26px] tracking-[-0.05em] lg:text-[34px]">{t}</h3>
               <p className="mt-[13px] leading-[1.618] text-mist">{b}</p>
