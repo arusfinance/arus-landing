@@ -134,6 +134,10 @@ export default function App() {
       </Frame>
 
       <Frame className="grid-white [&>div]:border-x-transparent">
+        <div className="mb-[34px] grid gap-[13px] text-white md:mb-[55px] md:grid-cols-[1.618fr_1fr] md:items-end md:gap-[55px]">
+          <h2 className="font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[55px]">Why Arus.</h2>
+          <p className="leading-[1.618] text-white/80">The value of crypto rails, without the complexity.</p>
+        </div>
         <div className="grid gap-[13px] md:grid-cols-3 md:gap-[21px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
             <Reveal key={t} delay={i * 0.13} className="flex h-full flex-col rounded-lg bg-white p-[21px] shadow-[0_21px_55px_-34px_rgba(8,20,80,0.55)] md:p-[34px]">
