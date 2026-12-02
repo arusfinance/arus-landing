@@ -5,6 +5,7 @@ import { B2BFlow, BulkFlow, RemitFlow, TreasuryFlow } from "./components/flows";
 import { Reveal, River, useParallax } from "./components/motion-bits";
 import { motion } from "motion/react";
 import { PipelineArt } from "./components/current";
+import { CorridorMap } from "./components/corridor-map";
 import { CoinButton, Stamp, Sticker } from "./components/fun";
 import { AnyDayIcon, KycIcon, LicenseIcon, LocalCurrencyIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
 
@@ -57,7 +58,7 @@ export default function App() {
       <header className="fixed inset-x-0 top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1348px] items-center justify-between px-[13px] md:px-[34px]">
           <a href="#" className="flex items-center gap-2 font-display text-[26px] tracking-[-0.04em] text-blue">
-            <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><path d="M2 8c3.5-3.5 6.5 3.5 10 0s6.5 3.5 10 0M2 16c3.5-3.5 6.5 3.5 10 0s6.5 3.5 10 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+            <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><path d="M2 19 C 7 19, 8.5 5, 12 5 S 17 19, 22 19" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
             arus
           </a>
           <nav className="hidden gap-[34px] text-[15px] md:flex">
@@ -109,6 +110,11 @@ export default function App() {
             <span>Local currency</span>
           </div>
         </Reveal>
+      </Frame>
+
+      <Frame id="map">
+        <Split title="Across borders, without prefunding." sub="The same payout to the same recipient. One way needs capital waiting abroad. The other does not." />
+        <CorridorMap />
       </Frame>
 
       <Frame id="use-cases">
