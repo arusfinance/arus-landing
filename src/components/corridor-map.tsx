@@ -91,13 +91,21 @@ function Map({ mode }: { mode: "bank" | "arus" }) {
           return (
             <g key={`a${from}${to}`}>
               <path d={d} {...thin} strokeWidth={1} strokeOpacity={0.45} />
-              {[0, dur / 2].map((b) => (
-                <rect key={b} x={-0.42} y={-0.42} width={0.84} height={0.84} fill="#fff" stroke="currentColor" strokeWidth={0.2}>
-                  <animateMotion dur={`${dur}s`} begin={`${b + i * 0.11}s`} repeatCount="indefinite" path={d} calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.5 0 0.3 1" />
-                  <animate attributeName="rx" values="0.42;0.42;0.12" keyTimes="0;0.8;0.9" dur={`${dur}s`} begin={`${b + i * 0.11}s`} repeatCount="indefinite" />
-                  <animate attributeName="fill" values="#ffffff;#ffffff;#2f5bff" keyTimes="0;0.8;0.9" dur={`${dur}s`} begin={`${b + i * 0.11}s`} repeatCount="indefinite" />
-                </rect>
-              ))}
+              {[0, dur / 2].map((b) => {
+                const begin = `${b + i * 0.11}s`;
+                return (
+                  <g key={b}>
+                    <circle r={0.55} fill="#8fa8ff">
+                      <animateMotion dur={`${dur}s`} begin={begin} repeatCount="indefinite" path={d} calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.5 0 0.3 1" />
+                      <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.86;0.9;1" dur={`${dur}s`} begin={begin} repeatCount="indefinite" />
+                    </circle>
+                    <rect x={-0.5} y={-0.5} width={1} height={1} rx={0.12} fill="currentColor" opacity={0}>
+                      <animateMotion dur={`${dur}s`} begin={begin} repeatCount="indefinite" path={d} calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines="0.5 0 0.3 1" />
+                      <animate attributeName="opacity" values="0;0;1;0" keyTimes="0;0.86;0.9;1" dur={`${dur}s`} begin={begin} repeatCount="indefinite" />
+                    </rect>
+                  </g>
+                );
+              })}
             </g>
           );
         })}
@@ -130,8 +138,10 @@ const COPY = {
     title: "Capital waits in every country.",
     body: "Providers park money in each destination to pay out instantly, then settle what partners owe each other by bank wire, once or twice a week.",
     legend: [
-      ["bar", "Parked capital"],
-      ["dash", "Owed between partners"],
+      ["hub", "Jakarta, hub in this example"],
+      ["city", "Partner country"],
+      ["bar", "Local currency parked in advance to pay recipients"],
+      ["dash", "Debt between partners, settled by weekly wire"],
     ],
   },
   arus: {
@@ -139,8 +149,10 @@ const COPY = {
     title: "Value moves when it is needed.",
     body: "Crypto crosses the border in minutes, is sold at a licensed exchange on arrival, and pays out in local currency. Nothing parked, nothing owed.",
     legend: [
-      ["arc", "Crypto in transit"],
-      ["sq", "Local currency paid out"],
+      ["hub", "Jakarta, hub in this example"],
+      ["city", "Partner country"],
+      ["coin", "USDT in transit, minutes not days"],
+      ["cash", "Sold at a licensed exchange, paid out in local currency"],
     ],
   },
 } as const;
@@ -176,13 +188,17 @@ export function CorridorMap() {
             <motion.div key={mode} initial={{ opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mt-[21px] md:mt-[34px]">
               <h3 className="font-display text-[26px] leading-[1.05] tracking-[-0.04em] md:text-[42px]">{c.title}</h3>
               <p className="mt-[13px] max-w-[42ch] text-[15px] leading-[1.618] text-mist md:text-base">{c.body}</p>
-              <ul className="mt-[21px] flex flex-wrap gap-x-[21px] gap-y-2 font-mono text-[11px] tracking-[0.08em] text-mist uppercase">
+              <ul className="mt-[21px] grid gap-[8px] text-[13px] text-mist md:text-sm">
                 {c.legend.map(([k, t]) => (
-                  <li key={t} className="flex items-center gap-2">
-                    {k === "bar" && <span className="h-3 w-1.5 rounded-sm bg-blue/60" />}
-                    {k === "dash" && <span className="w-5 border-t-2 border-dashed border-blue" />}
-                    {k === "arc" && <span className="h-2 w-5 rounded-t-full border-x border-t border-blue" />}
-                    {k === "sq" && <span className="size-2 rounded-[2px] bg-blue" />}
+                  <li key={t} className="flex items-center gap-[13px]">
+                    <svg viewBox="0 0 24 16" className="h-4 w-6 shrink-0 text-blue" aria-hidden="true">
+                      {k === "hub" && <circle cx="12" cy="8" r="4" fill="currentColor" />}
+                      {k === "city" && <circle cx="12" cy="8" r="3.2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />}
+                      {k === "bar" && <rect x="9" y="1" width="6" height="14" rx="1" fill="currentColor" fillOpacity="0.6" />}
+                      {k === "dash" && <><line x1="1" y1="8" x2="23" y2="8" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.6" /><circle cx="12" cy="8" r="1.6" fill="currentColor" /></>}
+                      {k === "coin" && <><path d="M1 13 Q 12 -1 23 13" fill="none" stroke="currentColor" strokeOpacity="0.45" /><circle cx="12" cy="6" r="3.5" fill="#8fa8ff" /></>}
+                      {k === "cash" && <rect x="8.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" />}
+                    </svg>
                     {t}
                   </li>
                 ))}
