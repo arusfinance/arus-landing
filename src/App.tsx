@@ -51,7 +51,7 @@ function Split({ title, sub }: { title: string; sub: string }) {
 }
 
 export default function App() {
-  const giant = useParallax(55);
+  const giant = useParallax(21);
   return (
     <div className="min-h-screen">
       <header className="fixed inset-x-0 top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
@@ -133,11 +133,10 @@ export default function App() {
         </div>
       </Frame>
 
-      <Frame>
-        <div className="grid gap-[55px] md:grid-cols-3 md:gap-[34px]">
+      <Frame className="bg-blue">
+        <div className="grid gap-[13px] md:grid-cols-3 md:gap-[21px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
-            <Reveal key={t} delay={i * 0.13} className={`group relative border-t border-ink pt-[34px] ${i === 1 ? "md:translate-y-[34px]" : ""}`}>
-              {i === 1 && <Sticker className="absolute -top-[13px] left-1/2 -translate-x-1/2">Zero idle cash</Sticker>}
+            <Reveal key={t} delay={i * 0.13} className="flex h-full flex-col rounded-lg bg-white p-[21px] shadow-[0_21px_55px_-34px_rgba(8,20,80,0.55)] md:p-[34px]">
               <div className="mb-[21px]"><Icon /></div>
               <h3 className="font-display text-[26px] tracking-[-0.05em] lg:text-[34px]">{t}</h3>
               <p className="mt-[13px] leading-[1.618] text-mist">{b}</p>
@@ -182,7 +181,7 @@ export default function App() {
               <a href="#compliance" className="hover:text-white">Compliance</a>
             </div>
           </div>
-          <div ref={giant.ref} className="overflow-hidden pb-[21px]"><motion.p style={{ y: giant.y }} className="mt-[34px] font-display text-[28vw] leading-[0.8] tracking-[-0.08em] md:text-[22vw]">arus</motion.p></div>
+          <div ref={giant.ref} className="py-[13px]"><motion.p style={{ y: giant.y }} className="mt-[34px] font-display text-[26vw] leading-[1] tracking-[-0.08em] md:text-[22vw] md:leading-[0.85]">arus</motion.p></div>
           <p className="relative mt-[34px] text-sm text-white/70">© 2026 Arus</p>
         </div>
       </footer>
