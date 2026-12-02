@@ -7,7 +7,7 @@ export function Stamp({ className = "" }: { className?: string }) {
     <motion.div
       className={`pointer-events-none size-[110px] md:size-[144px] ${className}`}
       initial={{ scale: 2.4, rotate: -40, opacity: 0 }}
-      whileInView={{ scale: 1, rotate: -12, opacity: 1 }}
+      whileInView={{ scale: 1, rotate: 0, opacity: 1 }}
       viewport={{ once: true, margin: "-89px" }}
       transition={{ type: "spring", stiffness: 420, damping: 14, mass: 0.8 }}
       aria-hidden="true"

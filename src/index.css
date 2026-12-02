@@ -52,6 +52,4 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
   100% { transform: translateY(26px) scale(.6); opacity: 0; border-radius: 2px; }
 }
 @keyframes coin-gulp { 0%, 75% { scale: 1; } 85% { scale: 1.06 .94; } 100% { scale: 1; } }
-.sticker { rotate: -8deg; transition: rotate .25s cubic-bezier(.3,1.6,.5,1); }
-.group:hover .sticker, .sticker:hover { rotate: 6deg; }
 @media (prefers-reduced-motion: reduce) { .coin-btn:hover .coin, .coin-btn:hover { animation: none; } }

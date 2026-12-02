@@ -140,7 +140,7 @@ export default function App() {
         <div className="grid gap-[55px] md:grid-cols-3 md:gap-[34px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
             <Reveal key={t} delay={i * 0.13} className={`group relative border-t border-ink pt-[34px] ${i === 1 ? "md:translate-y-[34px]" : ""}`}>
-              {i === 1 && <Sticker className="absolute -top-[13px] left-1/2 -translate-x-1/2 !rotate-0 hover:!rotate-0">Zero idle cash</Sticker>}
+              {i === 1 && <Sticker className="absolute -top-[13px] left-1/2 -translate-x-1/2">Zero idle cash</Sticker>}
               <div className="mb-[21px]"><Icon /></div>
               <h3 className="font-display text-[26px] tracking-[-0.05em] lg:text-[34px]">{t}</h3>
               <p className="mt-[13px] leading-[1.618] text-mist">{b}</p>
