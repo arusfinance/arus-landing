@@ -57,9 +57,9 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
 
 .grid-white {
   background-color: var(--color-blue);
-  background-image: repeating-linear-gradient(-45deg, #4069ff 0 13px, transparent 13px 34px);
-  background-size: 48.08px 48.08px;
-  animation: stripe-drift 1.6s linear infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='89' height='34'%3E%3Cpath d='M0 17 C 22.25 4, 22.25 4, 44.5 17 S 66.75 30, 89 17' fill='none' stroke='%234069ff' stroke-width='6'/%3E%3C/svg%3E");
+  background-size: 89px 34px;
+  animation: wave-drift 2.2s linear infinite;
 }
-@keyframes stripe-drift { to { background-position: 48.08px 0; } }
+@keyframes wave-drift { to { background-position: 89px 0; } }
 @media (prefers-reduced-motion: reduce) { .grid-white { animation: none; } }

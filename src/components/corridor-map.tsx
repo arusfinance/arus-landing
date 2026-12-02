@@ -174,42 +174,38 @@ export function CorridorMap() {
   const c = COPY[mode];
   return (
     <div ref={ref} className="relative h-[220vh]">
-      <div className="sticky top-16 flex h-[calc(100svh-64px)] items-center">
-        <div className="grid w-full items-center gap-[21px] lg:grid-cols-[1fr_1.618fr] md:gap-[55px]">
-          <div className="order-2 md:order-1">
-            <div className="relative inline-flex rounded-full border border-line bg-white p-1 text-sm">
-              {(["bank", "arus"] as const).map((m) => (
-                <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
-                  {mode === m && <motion.span layoutId="map-pill" className="absolute inset-0 -z-10 rounded-full bg-blue" transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
-                  {COPY[m].label}
-                </button>
-              ))}
-            </div>
-            <motion.div key={mode} initial={{ opacity: 0, y: 13 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="mt-[21px] md:mt-[34px]">
-              <h3 className="font-display text-[26px] leading-[1.05] tracking-[-0.04em] md:text-[42px]">{c.title}</h3>
-              <p className="mt-[13px] max-w-[42ch] text-[15px] leading-[1.618] text-mist md:text-base">{c.body}</p>
-              <ul className="mt-[21px] grid gap-[8px] text-[13px] text-mist md:text-sm">
-                {c.legend.map(([k, t]) => (
-                  <li key={t} className="flex items-center gap-[13px]">
-                    <svg viewBox="0 0 24 16" className="h-4 w-6 shrink-0 text-blue" aria-hidden="true">
-                      {k === "hub" && <circle cx="12" cy="8" r="4" fill="currentColor" />}
-                      {k === "city" && <circle cx="12" cy="8" r="3.2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />}
-                      {k === "bar" && <rect x="9" y="1" width="6" height="14" rx="1" fill="currentColor" fillOpacity="0.6" />}
-                      {k === "dash" && <><line x1="1" y1="8" x2="23" y2="8" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.6" /><circle cx="12" cy="8" r="1.6" fill="currentColor" /></>}
-                      {k === "coin" && <><path d="M1 13 Q 12 -1 23 13" fill="none" stroke="currentColor" strokeOpacity="0.45" /><circle cx="12" cy="6" r="3.5" fill="#8fa8ff" /></>}
-                      {k === "cash" && <rect x="8.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" />}
-                    </svg>
-                    {t}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-[21px] font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase">Illustrative</p>
-            </motion.div>
-          </div>
-          <div className="order-1 mx-auto w-full max-w-[440px] md:order-2 md:max-w-none">
-            <Map mode={mode} />
-          </div>
+      <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-center gap-[13px] py-[13px] text-center md:gap-[21px]">
+        <div className="relative inline-flex rounded-full border border-line bg-white p-1 text-sm">
+          {(["bank", "arus"] as const).map((m) => (
+            <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
+              {mode === m && <motion.span layoutId="map-pill" className="absolute inset-0 -z-10 rounded-full bg-blue" transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
+              {COPY[m].label}
+            </button>
+          ))}
         </div>
+        <motion.div key={mode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="max-w-[618px]">
+          <h3 className="font-display text-[24px] leading-[1.05] tracking-[-0.04em] md:text-[34px]">{c.title}</h3>
+          <p className="mx-auto mt-[5px] max-w-[52ch] text-[13px] leading-[1.5] text-mist md:mt-[8px] md:text-[15px]">{c.body}</p>
+        </motion.div>
+        <div className="w-full" style={{ maxWidth: "min(100%, calc((100svh - 64px - 300px) * 1.27))" }}>
+          <Map mode={mode} />
+        </div>
+        <ul className="grid grid-cols-2 gap-x-[21px] gap-y-[6px] text-left text-[11px] leading-tight text-mist md:flex md:flex-wrap md:justify-center md:gap-x-[34px] md:text-[13px]">
+          {c.legend.map(([k, t]) => (
+            <li key={t} className="flex items-center gap-[6px]">
+              <svg viewBox="0 0 24 16" className="h-3 w-[18px] shrink-0 text-blue md:h-4 md:w-6" aria-hidden="true">
+                {k === "hub" && <circle cx="12" cy="8" r="4" fill="currentColor" />}
+                {k === "city" && <circle cx="12" cy="8" r="3.2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />}
+                {k === "bar" && <rect x="9" y="1" width="6" height="14" rx="1" fill="currentColor" fillOpacity="0.6" />}
+                {k === "dash" && <><line x1="1" y1="8" x2="23" y2="8" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" strokeOpacity="0.6" /><circle cx="12" cy="8" r="1.6" fill="currentColor" /></>}
+                {k === "coin" && <><path d="M1 13 Q 12 -1 23 13" fill="none" stroke="currentColor" strokeOpacity="0.45" /><circle cx="12" cy="6" r="3.5" fill="#8fa8ff" /></>}
+                {k === "cash" && <rect x="8.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" />}
+              </svg>
+              {t}
+            </li>
+          ))}
+        </ul>
+        <p className="font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase">Illustrative</p>
       </div>
     </div>
   );
