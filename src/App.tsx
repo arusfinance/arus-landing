@@ -118,12 +118,11 @@ export default function App() {
         <div className="grid grid-flow-dense gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
           {uses.map(({ art: Art, title, body }, i) => {
             const big = i === 2, wide = i === 0;
-            const tilt = i === 1 ? "-rotate-[2.5deg] hover:rotate-0" : i === 3 ? "rotate-[2.5deg] hover:rotate-0" : "";
             return (
               <Reveal
                 key={title}
                 delay={i * 0.08}
-                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,rotate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""} ${tilt}`}
+                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""}`}
               >
                 <div className={big ? "min-h-[233px] flex-1 text-white" : wide ? "h-[144px] text-blue" : "aspect-[1.618/1] text-blue"}><Art /></div>
                 <div className={`mt-[21px] border-t pt-[21px] ${big ? "border-white/25" : "border-line"}`}>
