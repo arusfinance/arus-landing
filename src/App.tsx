@@ -5,6 +5,7 @@ import { B2BFlow, BulkFlow, RemitFlow, TreasuryFlow } from "./components/flows";
 import { Reveal, River, useParallax } from "./components/motion-bits";
 import { motion } from "motion/react";
 import { PipelineArt } from "./components/current";
+import { CoinButton, Stamp, Sticker } from "./components/fun";
 import { AnyDayIcon, KycIcon, LicenseIcon, LocalCurrencyIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
 
 const products = [
@@ -75,17 +76,25 @@ export default function App() {
 
       <Frame id="products">
         <Split title="Our products" sub="One layer from crypto asset to bank account. Convert, deliver, and route money without parking capital abroad." />
-        <div className="grid border border-line md:grid-cols-3">
-          {products.map(({ art: Art, title, body, soon }, i) => (
-            <Reveal key={title} delay={i * 0.13} className="flex flex-col border-line bg-white p-[21px] not-last:border-b md:p-[34px] md:not-last:border-r md:not-last:border-b-0">
-              <div className="mb-[34px] aspect-[1.618/1]"><Art /></div>
-              <h3 className="font-display text-[26px] tracking-[-0.04em]">
-                {title}
-                {soon && <span className="ml-3 align-middle font-mono text-[11px] tracking-[0.1em] text-mist uppercase">Coming soon</span>}
-              </h3>
-              <p className="mt-[13px] text-[15px] leading-[1.618] text-mist">{body}</p>
-            </Reveal>
-          ))}
+        <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
+          <Reveal className="group flex flex-col bg-white p-[21px] md:col-span-2 md:p-[34px]">
+            <div className="mb-[21px] h-[144px] md:h-[233px]"><ConvertArt /></div>
+            <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[0].title}</h3>
+            <p className="mt-[13px] max-w-[46ch] text-[15px] leading-[1.618] text-mist">{products[0].body}</p>
+          </Reveal>
+          <Reveal delay={0.13} className="group flex flex-col bg-blue p-[21px] text-white md:row-span-2 md:p-[34px]">
+            <div className="mb-[21px] min-h-[144px] flex-1 [&_svg]:text-white"><PayoutArt /></div>
+            <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[1].title}</h3>
+            <p className="mt-[13px] text-[15px] leading-[1.618] text-white/75">{products[1].body}</p>
+          </Reveal>
+          <Reveal delay={0.26} className="group relative flex flex-col items-start gap-[21px] bg-white p-[21px] md:col-span-2 md:flex-row md:items-center md:p-[34px]">
+            <div className="aspect-[1.618/1] w-[200px] shrink-0"><RouteArt /></div>
+            <div>
+              <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[2].title}</h3>
+              <p className="mt-[13px] max-w-[46ch] text-[15px] leading-[1.618] text-mist">{products[2].body}</p>
+            </div>
+            <Sticker className="absolute top-[21px] right-[21px]">Coming soon</Sticker>
+          </Reveal>
         </div>
       </Frame>
 
@@ -106,23 +115,31 @@ export default function App() {
 
       <Frame id="use-cases">
         <Split title="Built for money that has to cross borders." sub="From a single transfer to high-volume flows." />
-        <div className="grid gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-          {uses.map(({ art: Art, title, body }, i) => (
-            <Reveal key={title} delay={i * 0.08} className="flex flex-col rounded-lg border border-line bg-white p-[21px] transition-[transform,border-color] duration-300 hover:-translate-y-[8px] hover:border-blue">
-              <div className="aspect-[1.618/1] text-blue"><Art /></div>
-              <div className="mt-[21px] border-t border-line pt-[21px]">
-                <h3 className="font-display text-[21px] tracking-[-0.03em]">{title}</h3>
-                <p className="mt-2 text-sm leading-[1.618] text-mist">{body}</p>
-              </div>
-            </Reveal>
-          ))}
+        <div className="grid grid-flow-dense gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
+          {uses.map(({ art: Art, title, body }, i) => {
+            const big = i === 2, wide = i === 0, tilt = i === 3;
+            return (
+              <Reveal
+                key={title}
+                delay={i * 0.08}
+                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,rotate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""} ${tilt ? "rotate-[2.5deg] hover:rotate-0" : ""}`}
+              >
+                <div className={big ? "min-h-[233px] flex-1 text-white" : wide ? "h-[144px] text-blue" : "aspect-[1.618/1] text-blue"}><Art /></div>
+                <div className={`mt-[21px] border-t pt-[21px] ${big ? "border-white/25" : "border-line"}`}>
+                  <h3 className={`font-display tracking-[-0.03em] ${big ? "text-[34px]" : "text-[21px]"}`}>{title}</h3>
+                  <p className={`mt-2 text-sm leading-[1.618] ${big ? "text-white/75" : "text-mist"}`}>{body}</p>
+                </div>
+              </Reveal>
+            );
+          })}
         </div>
       </Frame>
 
       <Frame>
         <div className="grid gap-[55px] md:grid-cols-3 md:gap-[34px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
-            <Reveal key={t} delay={i * 0.13} className="border-t border-ink pt-[34px]">
+            <Reveal key={t} delay={i * 0.13} className={`group relative border-t border-ink pt-[34px] ${i === 1 ? "md:translate-y-[34px]" : ""}`}>
+              {i === 0 && <Sticker className="absolute -top-[13px] right-0">Zero idle cash</Sticker>}
               <div className="mb-[21px]"><Icon /></div>
               <h3 className="font-display text-[26px] tracking-[-0.05em] lg:text-[34px]">{t}</h3>
               <p className="mt-[13px] leading-[1.618] text-mist">{b}</p>
@@ -133,6 +150,8 @@ export default function App() {
 
       <Frame id="compliance" className="grid-bg">
         <Split title="Licensed rails, built in." sub="Compliance is part of the route, not an afterthought." />
+        <div className="relative">
+        <Stamp className="absolute -top-[55px] right-[8px] z-10 md:-top-[34px] md:-right-[34px]" />
         <div className="grid border border-line bg-white md:grid-cols-3">
           {compliance.map(({ icon: Icon, ...c }) => (
             <div key={c.title} className="border-line p-[21px] not-last:border-b md:p-[34px] md:not-last:border-r md:not-last:border-b-0">
@@ -142,6 +161,7 @@ export default function App() {
             </div>
           ))}
         </div>
+        </div>
       </Frame>
 
       <River count={8} />
@@ -150,9 +170,7 @@ export default function App() {
         <div className="text-center">
           <h2 className="mx-auto max-w-[16ch] font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[68px]">Arus is piloting with partners.</h2>
           <p className="mt-[21px] text-mist">Tell us your corridor and volume.</p>
-          <a href={CONTACT} className="mt-[34px] inline-flex items-center gap-2 rounded-md bg-blue px-[21px] py-[13px] text-white transition-colors hover:bg-blue-hi">
-            Book a demo <ArrowRight className="size-4" />
-          </a>
+          <CoinButton href={CONTACT} className="mt-[34px]">Book a demo <ArrowRight className="size-4" /></CoinButton>
         </div>
       </Frame>
 

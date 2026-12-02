@@ -15,6 +15,7 @@
 }
 
 html { scroll-behavior: smooth; }
+html, body { overflow-x: clip; }
 body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
 
 .grid-bg {
@@ -40,3 +41,17 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
   .sq { opacity: 1; animation: none; }
   .phyllo, .seed, .dash-flow { animation: none; }
 }
+
+.coin { position: absolute; left: 50%; top: -21px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; border: 1.5px solid var(--color-blue); background: #fff; opacity: 0; pointer-events: none; }
+.coin-btn:hover .coin { animation: coin-drop .55s cubic-bezier(.5,0,.75,0) forwards; }
+.coin-btn:hover { animation: coin-gulp .55s ease forwards; }
+@keyframes coin-drop {
+  0% { transform: translateY(-13px); opacity: 0; }
+  25% { opacity: 1; }
+  80% { transform: translateY(21px); opacity: 1; border-radius: 50%; }
+  100% { transform: translateY(26px) scale(.6); opacity: 0; border-radius: 2px; }
+}
+@keyframes coin-gulp { 0%, 75% { scale: 1; } 85% { scale: 1.06 .94; } 100% { scale: 1; } }
+.sticker { rotate: -8deg; transition: rotate .25s cubic-bezier(.3,1.6,.5,1); }
+.group:hover .sticker, .sticker:hover { rotate: 6deg; }
+@media (prefers-reduced-motion: reduce) { .coin-btn:hover .coin, .coin-btn:hover { animation: none; } }
