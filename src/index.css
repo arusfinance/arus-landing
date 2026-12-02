@@ -23,3 +23,20 @@ body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smo
     linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
   background-size: 64px 64px;
 }
+
+.spiral { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 3.4s cubic-bezier(.6,0,.2,1) .3s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.sq { opacity: 0; animation: fade .8s ease forwards; }
+@keyframes fade { to { opacity: 1; } }
+.phyllo { transform-box: fill-box; transform-origin: center; animation: spin 89s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.seed { transform-box: fill-box; transform-origin: center; animation: breathe 3.2s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(.55); } 50% { transform: scale(1.15); } }
+.dash-flow { stroke-dasharray: 3 5; animation: dash .6s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -16; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spiral { stroke-dashoffset: 0; animation: none; }
+  .sq { opacity: 1; animation: none; }
+  .phyllo, .seed, .dash-flow { animation: none; }
+}
