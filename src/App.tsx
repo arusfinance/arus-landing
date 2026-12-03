@@ -7,19 +7,19 @@ import { motion } from "motion/react";
 import { PipelineArt } from "./components/current";
 import { CorridorMap } from "./components/corridor-map";
 import { CoinButton, Stamp, Sticker } from "./components/fun";
-import { AnyDayIcon, KycIcon, LicenseIcon, LocalCurrencyIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
+import { AnyDayIcon, BetweenIcon, KycIcon, LicenseIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
 
 const products = [
   { art: ConvertArt, title: "Convert", body: "Sell crypto assets such as USDT for rupiah at licensed exchanges, at a rate you see before you confirm." },
   { art: PayoutArt, title: "Payout", body: "Licensed payment providers deliver rupiah or local currency to bank accounts and e-wallets, one recipient or thousands in a batch." },
-  { art: RouteArt, title: "Route", body: "ARUS picks the cheapest path across exchanges, assets, and corridors.", soon: true },
+  { art: RouteArt, title: "Route", body: "ARUS compares quotes from partner exchanges and corridors.", soon: true },
 ];
 
 const uses = [
   { art: RemitFlow, title: "Cross-border transfers", body: "Money arrives in the recipient's local currency." },
-  { art: B2BFlow, title: "B2B payments", body: "Pay suppliers and partners from your company's crypto assets." },
+  { art: B2BFlow, title: "B2B payments", body: "Pay suppliers in rupiah, funded by selling crypto at a licensed exchange." },
   { art: BulkFlow, title: "Bulk disbursement", body: "Pay many recipients at once, in one batch." },
-  { art: TreasuryFlow, title: "Treasury rebalancing", body: "Top up overseas accounts hourly instead of weekly." },
+  { art: TreasuryFlow, title: "Treasury rebalancing", body: "Top up overseas accounts when you need to, not weekly." },
 ];
 
 const why = [
@@ -29,9 +29,9 @@ const why = [
 ];
 
 const compliance = [
-  { icon: LicenseIcon, title: "Licensed exchanges", body: "Every conversion runs through a licensed exchange." },
-  { icon: KycIcon, title: "KYC and KYB", body: "Every customer is verified before the first transaction." },
-  { icon: LocalCurrencyIcon, title: "Local currency out", body: "Recipients receive local currency and never handle crypto." },
+  { icon: LicenseIcon, title: "Licensed exchanges", body: "Crypto is sold only at licensed exchanges." },
+  { icon: KycIcon, title: "KYC and KYB", body: "Every customer is verified by our licensed partners before the first transaction." },
+  { icon: BetweenIcon, title: "No funds held", body: "ARUS is the software between partners. It never holds customer funds." },
 ];
 
 function Frame({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
@@ -71,7 +71,7 @@ export default function App() {
       <Hero />
 
       <Frame id="products">
-        <Split title="Our products" sub="One connection from crypto asset to bank account. Licensed partners convert and deliver; ARUS keeps every step visible." />
+        <Split title="Our products" sub="One integration, from crypto asset to bank account." />
         <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
           <Reveal className="group flex flex-col bg-white p-[21px] md:col-span-2 md:p-[34px]">
             <div className="mb-[21px] h-[144px] md:h-[233px]"><ConvertArt /></div>
@@ -139,7 +139,6 @@ export default function App() {
       <Frame className="grid-white [&>div]:border-x-transparent">
         <div className="mb-[34px] grid gap-[13px] text-white md:mb-[55px] md:grid-cols-[1.618fr_1fr] md:items-end md:gap-[55px]">
           <h2 className="font-display text-[42px] leading-[1] tracking-[-0.03em] lg:text-[55px]">Why ARUS.</h2>
-          <p className="leading-[1.618] text-white/80">The value of crypto rails, without the complexity.</p>
         </div>
         <div className="grid gap-[13px] md:grid-cols-3 md:gap-[21px]">
           {why.map(({ icon: Icon, title: t, body: b }, i) => (
@@ -153,7 +152,7 @@ export default function App() {
       </Frame>
 
       <Frame id="compliance" className="grid-bg">
-        <Split title="Licensed rails, built in." sub="Compliance is part of the route, not an afterthought." />
+        <Split title="Built on licensed partners." sub="Regulated steps stay with the licensed institutions that run them." />
         <div className="relative">
         <Stamp className="absolute -top-[55px] right-[8px] z-10 md:-top-[34px] md:-right-[34px]" />
         <div className="grid border border-line bg-white md:grid-cols-3">
@@ -189,7 +188,7 @@ export default function App() {
             </div>
           </div>
           <div ref={giant.ref} className="py-[13px]"><motion.img style={{ y: giant.y }} src="/brand/arus-wordmark-white.svg" alt="ARUS" className="mt-[34px] w-full" /></div>
-          <p className="relative mt-[34px] max-w-[72ch] text-sm leading-[1.5] text-white/70">ARUS is not a bank, payment service provider or digital asset trader. Regulated services are provided by the licensed institutions named in each service.</p>
+          <p className="relative mt-[34px] max-w-[72ch] text-sm leading-[1.5] text-white/70">ARUS is not a bank, payment service provider or digital asset trader. Regulated services are provided by our licensed partners.</p>
           <p className="mt-[13px] text-sm text-white/50">© 2026 ARUS</p>
         </div>
       </footer>

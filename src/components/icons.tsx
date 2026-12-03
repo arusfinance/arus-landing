@@ -96,3 +96,14 @@ export function LocalCurrencyIcon() {
     </svg>
   );
 }
+
+export function BetweenIcon() {
+  return (
+    <svg viewBox="0 0 64 64" className="size-[55px] text-blue">
+      <motion.rect x="4" y="20" width="16" height="24" rx="2" {...ln} {...draw(0)} />
+      <motion.rect x="44" y="20" width="16" height="24" rx="2" {...ln} {...draw(0.1)} />
+      <motion.path d="M 20 32 H 44" {...ln} strokeOpacity={0.5} {...draw(0.2)} />
+      <motion.rect x="28" y="28" width="8" height="8" rx="1" {...ln} {...draw(0.3)} />
+    </svg>
+  );
+}

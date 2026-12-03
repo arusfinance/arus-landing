@@ -146,8 +146,8 @@ const COPY = {
   },
   arus: {
     label: "With ARUS",
-    title: "Value moves when it is needed.",
-    body: "Crypto crosses the border in minutes, is sold at a licensed exchange on arrival, and pays out in local currency. Nothing parked, nothing owed.",
+    title: "Sold on arrival, paid out locally.",
+    body: "Through licensed partners, USDT crosses the border in minutes, is sold on arrival and paid out in local currency. No capital parked abroad.",
     legend: [
       ["hub", "Jakarta, hub in this example"],
       ["city", "Partner country"],

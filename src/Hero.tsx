@@ -38,10 +38,10 @@ export function Hero() {
       <div className="relative mx-auto grid max-w-[1280px] items-center gap-[34px] border-x border-line bg-paper px-[21px] py-[55px] lg:grid-cols-[1fr_1.618fr] md:gap-[55px] md:px-[55px] md:py-[89px]">
         <motion.div style={{ y: textY }}>
           <motion.h1 {...rise(0)} className="font-display text-[42px] leading-[1] font-normal tracking-[-0.03em] lg:text-[55px]">
-            Transact with crypto assets. Settle in local currency.
+            Transact with crypto assets. Pay out in local currency.
           </motion.h1>
           <motion.p {...rise(0.1)} className="mt-[21px] max-w-[42ch] text-[17px] leading-[1.618] text-mist md:mt-[34px]">
-            ARUS connects licensed exchanges and payment providers: crypto assets are sold at a licensed exchange, and rupiah or local currency reaches any bank account or e-wallet. ARUS never holds the funds.
+            A licensed exchange sells your crypto. A licensed payment provider pays out rupiah. ARUS connects them and never holds funds.
           </motion.p>
           <motion.div {...rise(0.2)} className="mt-[34px]">
             <a href={CONTACT} className="inline-block rounded-md bg-ink px-[21px] py-[13px] text-white transition-colors hover:bg-black">
