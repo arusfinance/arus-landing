@@ -37,19 +37,17 @@ export function Wordmark({ reversed = false, className = "" }: { reversed?: bool
 export function Section({ id, className = "", children }: { id?: string; className?: string; children: ReactNode }) {
   return (
     <section id={id} className={`relative scroll-mt-16 px-4 md:px-8 ${className}`}>
-      <div className="mx-auto max-w-[1200px] py-16 md:py-24">{children}</div>
+      <div className="mx-auto max-w-[1200px] py-20 md:py-28">{children}</div>
     </section>
   );
 }
 
-export function Heading({ label, title, sub, light = false }: { label: string; title: string; sub?: string; light?: boolean }) {
+export function Heading({ label, title, sub }: { label: string; title: string; sub?: string }) {
   return (
-    <div className="mb-10 grid gap-4 md:mb-14 md:grid-cols-12 md:items-end md:gap-8">
-      <div className="md:col-span-7">
-        <p className={`label ${light ? "text-tosca" : "text-tosca-deep"}`}>{label}</p>
-        <h2 className="mt-3 text-[32px] leading-[1.1] font-semibold tracking-[-0.02em] md:text-[46px] md:leading-[50px]">{title}</h2>
-      </div>
-      {sub && <p className={`text-[17px] leading-[1.5] md:col-span-5 ${light ? "text-paper/80" : "text-slate"}`}>{sub}</p>}
+    <div className="mb-10 max-w-[760px] md:mb-14">
+      <p className="label text-tosca-deep">{label}</p>
+      <h2 className="mt-3 text-[34px] leading-[1.1] font-semibold tracking-[-0.02em] text-balance md:text-[48px] md:leading-[52px]">{title}</h2>
+      {sub && <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.5] text-slate">{sub}</p>}
     </div>
   );
 }
