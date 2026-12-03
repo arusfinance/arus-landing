@@ -1,68 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", ui-sans-serif, sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --color-paper: #fafbfd;
-  --color-ink: #16181d;
-  --color-mist: #5b6170;
-  --color-line: #e6e8ee;
-  --color-grid: #eef0f4;
-  --color-blue: #2f5bff;
-  --color-blue-hi: #1f47e0;
-  --color-night: #0f1117;
+  --color-ink: #0a2540;
+  --color-ink-2: #17223a;
+  --color-blue: #1d6fa5;
+  --color-tosca: #14b8a6;
+  --color-tosca-light: #a7e8df;
+  --color-tosca-deep: #0b7a70;
+  --color-paper: #f3f8fa;
+  --color-paper-2: #e6f0f4;
+  --color-sky: #bfe3f2;
+  --color-stone: #d5e1e8;
+  --color-slate: #51677a;
+  --color-moss: #2f7d4f;
+  --color-amber: #b87a00;
+  --color-brick: #b3261e;
+  --color-steel: #2c5e8a;
 }
 
 html { scroll-behavior: smooth; }
 html, body { overflow-x: clip; }
 body { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
 
-.grid-bg {
-  background-image:
-    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
-  background-size: 64px 64px;
-}
-
-.spiral { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 3.4s cubic-bezier(.6,0,.2,1) .3s forwards; }
-@keyframes draw { to { stroke-dashoffset: 0; } }
-.sq { opacity: 0; animation: fade .8s ease forwards; }
-@keyframes fade { to { opacity: 1; } }
-.phyllo { transform-box: fill-box; transform-origin: center; animation: spin 89s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.seed { transform-box: fill-box; transform-origin: center; animation: breathe 3.2s ease-in-out infinite; }
-@keyframes breathe { 0%, 100% { transform: scale(.55); } 50% { transform: scale(1.15); } }
-.dash-flow { stroke-dasharray: 3 5; animation: dash .6s linear infinite; }
-.dash-slow { animation: dash 4s linear infinite; }
-@keyframes dash { to { stroke-dashoffset: -16; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .spiral { stroke-dashoffset: 0; animation: none; }
-  .sq { opacity: 1; animation: none; }
-  .phyllo, .seed, .dash-flow, .dash-slow { animation: none; }
-}
-
-.coin { position: absolute; left: 50%; top: -21px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; border: 1.5px solid var(--color-blue); background: #fff; opacity: 0; pointer-events: none; }
-.coin-btn:hover .coin { animation: coin-drop .55s cubic-bezier(.5,0,.75,0) forwards; }
-.coin-btn:hover { animation: coin-gulp .55s ease forwards; }
-@keyframes coin-drop {
-  0% { transform: translateY(-13px); opacity: 0; }
-  25% { opacity: 1; }
-  80% { transform: translateY(21px); opacity: 1; border-radius: 50%; }
-  100% { transform: translateY(26px) scale(.6); opacity: 0; border-radius: 2px; }
-}
-@keyframes coin-gulp { 0%, 75% { scale: 1; } 85% { scale: 1.06 .94; } 100% { scale: 1; } }
-@media (prefers-reduced-motion: reduce) { .coin-btn:hover .coin, .coin-btn:hover { animation: none; } }
-
-.grid-white {
-  background-color: var(--color-blue);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='89' height='34'%3E%3Cpath d='M0 17 C 22.25 4, 22.25 4, 44.5 17 S 66.75 30, 89 17' fill='none' stroke='%234069ff' stroke-width='6'/%3E%3C/svg%3E");
-  background-size: 89px 34px;
-  animation: wave-drift 2.2s linear infinite;
-}
-@keyframes wave-drift { to { background-position: 89px 0; } }
-@media (prefers-reduced-motion: reduce) { .grid-white { animation: none; } }
-
-.map-fit { max-width: min(100%, calc((100svh - 64px - 300px) * 1.27)); }
-@media (min-width: 1024px) { .map-fit { max-width: min(100%, calc((100svh - 64px - 42px) * 1.27)); } }
+.label { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+.tabular { font-variant-numeric: tabular-nums; }

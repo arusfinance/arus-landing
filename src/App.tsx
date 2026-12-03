@@ -1,198 +1,255 @@
-import { ArrowRight } from "lucide-react";
-import { CONTACT, Hero } from "./Hero";
-import { ConvertArt, PayoutArt, RouteArt } from "./components/art";
-import { B2BFlow, BulkFlow, RemitFlow, TreasuryFlow } from "./components/flows";
-import { Reveal, River, useParallax } from "./components/motion-bits";
-import { motion } from "motion/react";
-import { PipelineArt } from "./components/current";
-import { CorridorMap } from "./components/corridor-map";
-import { CoinButton, Stamp, Sticker } from "./components/fun";
-import { AnyDayIcon, KycIcon, LicenseIcon, LocalCurrencyIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
+import { CONTACT, Fade, Heading, Section, ThroughLine, Wordmark } from "./components/brand";
 
-const products = [
-  { art: ConvertArt, title: "Convert", body: "Sell crypto assets such as USDT for rupiah at licensed exchanges, at a rate you see before you confirm." },
-  { art: PayoutArt, title: "Payout", body: "Deliver rupiah or local currency to bank accounts and e-wallets, one recipient or thousands in a batch." },
-  { art: RouteArt, title: "Route", body: "Arus picks the cheapest path across exchanges, assets, and corridors.", soon: true },
+const points = [
+  { title: "Connect once", body: "One integration, designed to reach many counterparties." },
+  { title: "See every step", body: "A shared status and record for both sides." },
+  { title: "Keep your own role", body: "Your licence, customers and funds stay with you." },
 ];
 
-const uses = [
-  { art: RemitFlow, title: "Cross-border remittance", body: "Money arrives in the recipient's local currency." },
-  { art: B2BFlow, title: "B2B payments", body: "Pay suppliers and partners from your company's crypto assets." },
-  { art: BulkFlow, title: "Bulk disbursement", body: "Pay many recipients at once, in one batch." },
-  { art: TreasuryFlow, title: "Treasury rebalancing", body: "Top up overseas accounts hourly instead of weekly." },
+const rows = [
+  { ref: "HX-204815", from: "Partner A", to: "Partner B", status: "Completed", time: "14:02:07" },
+  { ref: "HX-204814", from: "Partner A", to: "Partner C", status: "In progress", time: "14:01:55" },
+  { ref: "HX-204813", from: "Partner D", to: "Partner B", status: "Needs attention", time: "14:01:12" },
+  { ref: "HX-204812", from: "Partner A", to: "Partner B", status: "Completed", time: "14:00:48" },
+  { ref: "HX-204811", from: "Partner D", to: "Partner C", status: "Failed", time: "13:59:30" },
 ];
 
-const why = [
-  { icon: NoPrefundIcon, title: "No prefunding", body: "No capital parked in the destination country waiting for transfers." },
-  { icon: AnyDayIcon, title: "Minutes, any day", body: "Settlement does not wait for bank cut-off times or weekends." },
-  { icon: OneCostIcon, title: "One total cost", body: "Rate and fees shown as one number before you transact." },
+const statusColour: Record<string, string> = {
+  Completed: "bg-moss",
+  "In progress": "bg-steel",
+  "Needs attention": "bg-amber",
+  Failed: "bg-brick",
+};
+
+const steps = [
+  { label: "01 Context", body: "The trader starts a session with a reference. ARUS carries the context to the payment provider." },
+  { label: "02 Consent", body: "The customer gives consent at each institution. ARUS records each consent once." },
+  { label: "03 Status", body: "Each institution settles in its own system. ARUS shows both sides the status." },
+  { label: "04 Record", body: "The handover closes with one record that both sides can read." },
 ];
 
-const compliance = [
-  { icon: LicenseIcon, title: "Licensed exchanges", body: "Every conversion runs through a licensed exchange." },
-  { icon: KycIcon, title: "KYC and KYB", body: "Every customer is verified before the first transaction." },
-  { icon: LocalCurrencyIcon, title: "Local currency out", body: "Recipients receive local currency and never handle crypto." },
+const does = [
+  "Carries context, consent, status and records between licensed institutions.",
+  "Gives each partner one integration to reach many counterparties.",
+  "Leaves a record of every step that both sides can read.",
 ];
 
-function Frame({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
+const doesNot = [
+  "Hold or move funds or digital assets.",
+  "Perform regulated activities. Each partner keeps its own licence.",
+  "Take over a partner's customers or speak in a partner's name.",
+];
+
+const REQUIRED = "ARUS is not a bank, payment service provider or digital asset trader. Regulated services are provided by the licensed institutions named in each service.";
+
+function Button({ href, children, ghost = false }: { href: string; children: React.ReactNode; ghost?: boolean }) {
   return (
-    <section id={id} className={`border-b border-line px-[13px] md:px-[34px] ${className}`}>
-      <div className="mx-auto max-w-[1280px] border-x border-line px-[21px] py-[55px] md:px-[55px] md:py-[89px]">{children}</div>
-    </section>
+    <a
+      href={href}
+      className={`inline-block px-5 py-3 text-[15px] font-medium transition-colors ${ghost ? "border border-ink/40 text-ink hover:border-ink" : "bg-ink text-paper hover:bg-ink-2"}`}
+    >
+      {children}
+    </a>
   );
 }
 
-function Split({ title, sub }: { title: string; sub: string }) {
+function Fields({ left, right, middle, className = "" }: { left: string; right: string; middle?: string; className?: string }) {
   return (
-    <div className="mb-[34px] grid gap-[13px] md:mb-[55px] md:grid-cols-[1.618fr_1fr] md:items-end md:gap-[55px]">
-      <h2 className="font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[55px]">{title}</h2>
-      <p className="leading-[1.618] text-mist">{sub}</p>
+    <div className={`relative ${className}`}>
+      <div className="h-full px-4 md:px-8"><div className="mx-auto grid h-full max-w-[1200px] grid-cols-[1fr_40px_1fr] md:grid-cols-[1fr_72px_1fr]">
+        <Fade className="bg-ink p-4 md:p-6"><p className="label text-sky">{left}</p></Fade>
+        <div className="relative">
+          {middle && <p className="label absolute inset-x-0 bottom-3 text-center text-tosca-deep">{middle}</p>}
+        </div>
+        <Fade delay={0.15} className="bg-ink p-4 md:p-6"><p className="label text-sky">{right}</p></Fade>
+      </div></div>
+      <ThroughLine className="top-[60%]" delay={0.3} />
     </div>
   );
 }
 
 export default function App() {
-  const giant = useParallax(21);
   return (
-    <div className="min-h-screen">
-      <header className="fixed inset-x-0 top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1348px] items-center justify-between px-[13px] md:px-[34px]">
-          <a href="#" className="flex items-center gap-2 font-display text-[26px] tracking-[-0.04em] text-blue">
-            <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><path d="M2 19 C 7 19, 8.5 5, 12 5 S 17 19, 22 19" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
-            arus
-          </a>
-          <nav className="hidden gap-[34px] text-[15px] md:flex">
-            <a href="#products" className="hover:text-blue">Products</a>
+    <div className="min-h-screen font-sans">
+      <header className="fixed inset-x-0 top-0 z-30 bg-paper/95 backdrop-blur">
+        <div className="px-4 md:px-8"><div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between">
+          <a href="#" aria-label="ARUS home"><Wordmark className="h-[20px] w-auto" /></a>
+          <nav className="hidden gap-8 text-[15px] md:flex">
+            <a href="#services" className="hover:text-blue">Services</a>
             <a href="#how" className="hover:text-blue">How it works</a>
-            <a href="#use-cases" className="hover:text-blue">Use cases</a>
-            <a href="#compliance" className="hover:text-blue">Compliance</a>
+            <a href="#company" className="hover:text-blue">Company</a>
           </nav>
-          <a href={CONTACT} className="rounded-md bg-blue px-[13px] py-2 text-[15px] text-white transition-colors hover:bg-blue-hi md:px-[21px]">Book a demo</a>
-        </div>
+          <a href={CONTACT} className="bg-ink px-4 py-2 text-[15px] font-medium text-paper hover:bg-ink-2">Talk to us</a>
+        </div></div>
+        <div className="h-px bg-stone" />
       </header>
 
-      <Hero />
-
-      <Frame id="products">
-        <Split title="Our products" sub="One layer from crypto asset to bank account. Convert, deliver, and route money without parking capital abroad." />
-        <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
-          <Reveal className="group flex flex-col bg-white p-[21px] md:col-span-2 md:p-[34px]">
-            <div className="mb-[21px] h-[144px] md:h-[233px]"><ConvertArt /></div>
-            <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[0].title}</h3>
-            <p className="mt-[13px] max-w-[46ch] text-[15px] leading-[1.618] text-mist">{products[0].body}</p>
-          </Reveal>
-          <Reveal delay={0.13} className="group flex flex-col bg-blue p-[21px] text-white md:row-span-2 md:p-[34px]">
-            <div className="mb-[21px] min-h-[144px] flex-1 [&_svg]:text-white"><PayoutArt /></div>
-            <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[1].title}</h3>
-            <p className="mt-[13px] text-[15px] leading-[1.618] text-white/75">{products[1].body}</p>
-          </Reveal>
-          <Reveal delay={0.26} className="group relative flex flex-col items-start gap-[21px] bg-white p-[21px] md:col-span-2 md:flex-row md:items-center md:p-[34px]">
-            <div className="aspect-[1.618/1] w-[200px] shrink-0"><RouteArt /></div>
-            <div>
-              <h3 className="font-display text-[34px] tracking-[-0.04em]">{products[2].title}</h3>
-              <p className="mt-[13px] max-w-[46ch] text-[15px] leading-[1.618] text-mist">{products[2].body}</p>
-            </div>
-            <Sticker className="absolute top-[21px] right-[21px]">Coming soon</Sticker>
-          </Reveal>
-        </div>
-      </Frame>
-
-      <Frame id="how" className="grid-bg">
-        <div className="mx-auto mb-[34px] max-w-[618px] text-center md:mb-[55px]">
-          <h2 className="font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[55px]">Crypto as a transaction tool, not a payment.</h2>
-          <p className="mt-[21px] leading-[1.618] text-mist">Your crypto assets never reach the recipient. They are sold at a licensed exchange, and only local currency moves on.</p>
-        </div>
-        <Reveal className="rounded-lg border border-line bg-white p-[13px] md:p-[34px]">
-          <PipelineArt />
-          <div className="mt-[13px] grid grid-cols-3 text-center font-mono text-[11px] tracking-[0.1em] text-mist uppercase md:text-xs">
-            <span>Crypto assets</span>
-            <span className="text-blue">Licensed exchange</span>
-            <span>Local currency</span>
+      <section className="relative pt-16">
+        <div className="px-4 md:px-8"><div className="mx-auto max-w-[1200px] pt-16 pb-12 md:pt-24 md:pb-16">
+          <Fade>
+            <h1 className="max-w-[14ch] text-[42px] leading-[1.05] font-semibold tracking-[-0.03em] md:text-[70px] md:leading-[74px]">
+              Work between institutions, without a break.
+            </h1>
+          </Fade>
+          <div className="mt-8 grid gap-8 md:grid-cols-12 md:items-end">
+            <Fade delay={0.1} className="md:col-span-7">
+              <p className="max-w-[52ch] text-[18px] leading-[1.5] text-slate md:text-[20px]">
+                ARUS provides technology and data processing services that keep a process continuous when it crosses from one licensed institution to another. We do not hold or move funds or assets.
+              </p>
+            </Fade>
+            <Fade delay={0.2} className="flex flex-wrap gap-3 md:col-span-5 md:justify-end">
+              <Button href={CONTACT}>Talk to us</Button>
+              <Button href="#how" ghost>See how it works</Button>
+            </Fade>
           </div>
-        </Reveal>
-      </Frame>
+        </div></div>
+        <Fields left="Institution A" right="Institution B" middle="ARUS" className="h-[200px] md:h-[300px]" />
+        <div className="mx-4 mt-4 md:mx-8"><div className="mx-auto flex max-w-[1200px] justify-between text-[14px] text-slate">
+          <span>Work starts here</span>
+          <span>and continues here</span>
+        </div></div>
+      </section>
 
-      <Frame id="map">
-        <Split title="Across borders, without prefunding." sub="The same payout to the same recipient. One way needs capital waiting abroad. The other does not." />
-        <CorridorMap />
-      </Frame>
-
-      <Frame id="use-cases">
-        <Split title="Built for money that has to cross borders." sub="From a single transfer to high-volume flows." />
-        <div className="grid grid-flow-dense gap-[13px] sm:grid-cols-2 lg:grid-cols-4">
-          {uses.map(({ art: Art, title, body }, i) => {
-            const big = i === 2, wide = i === 0;
-            return (
-              <Reveal
-                key={title}
-                delay={i * 0.08}
-                className={`group flex flex-col rounded-lg border p-[21px] transition-[translate,border-color] duration-300 hover:-translate-y-[8px] ${big ? "order-first border-blue bg-blue text-white sm:col-span-2 lg:row-span-2 lg:p-[34px]" : "border-line bg-white hover:border-blue"} ${wide ? "lg:col-span-2" : ""}`}
-              >
-                <div className={big ? "min-h-[233px] flex-1 text-white" : wide ? "h-[144px] text-blue" : "aspect-[1.618/1] text-blue"}><Art /></div>
-                <div className={`mt-[21px] border-t pt-[21px] ${big ? "border-white/25" : "border-line"}`}>
-                  <h3 className={`font-display tracking-[-0.03em] ${big ? "text-[34px]" : "text-[21px]"}`}>{title}</h3>
-                  <p className={`mt-2 text-sm leading-[1.618] ${big ? "text-white/75" : "text-mist"}`}>{body}</p>
-                </div>
-              </Reveal>
-            );
-          })}
-        </div>
-      </Frame>
-
-      <Frame className="grid-white [&>div]:border-x-transparent">
-        <div className="mb-[34px] grid gap-[13px] text-white md:mb-[55px] md:grid-cols-[1.618fr_1fr] md:items-end md:gap-[55px]">
-          <h2 className="font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[55px]">Why Arus.</h2>
-          <p className="leading-[1.618] text-white/80">The value of crypto rails, without the complexity.</p>
-        </div>
-        <div className="grid gap-[13px] md:grid-cols-3 md:gap-[21px]">
-          {why.map(({ icon: Icon, title: t, body: b }, i) => (
-            <Reveal key={t} delay={i * 0.13} className="flex h-full flex-col rounded-lg bg-white p-[21px] shadow-[0_21px_55px_-34px_rgba(8,20,80,0.55)] md:p-[34px]">
-              <div className="mb-[21px]"><Icon /></div>
-              <h3 className="font-display text-[26px] tracking-[-0.05em] lg:text-[34px]">{t}</h3>
-              <p className="mt-[13px] leading-[1.618] text-mist">{b}</p>
-            </Reveal>
+      <Section className="bg-white">
+        <div className="grid gap-8 md:grid-cols-3">
+          {points.map((p, i) => (
+            <Fade key={p.title} delay={i * 0.1} className="border-t-2 border-ink pt-4">
+              <h3 className="text-[22px] font-semibold tracking-[-0.01em]">{p.title}</h3>
+              <p className="mt-2 text-[16px] leading-[1.5] text-slate">{p.body}</p>
+            </Fade>
           ))}
         </div>
-      </Frame>
+      </Section>
 
-      <Frame id="compliance" className="grid-bg">
-        <Split title="Licensed rails, built in." sub="Compliance is part of the route, not an afterthought." />
-        <div className="relative">
-        <Stamp className="absolute -top-[55px] right-[8px] z-10 md:-top-[34px] md:-right-[34px]" />
-        <div className="grid border border-line bg-white md:grid-cols-3">
-          {compliance.map(({ icon: Icon, ...c }) => (
-            <div key={c.title} className="border-line p-[21px] not-last:border-b md:p-[34px] md:not-last:border-r md:not-last:border-b-0">
-              <div className="mb-[21px]"><Icon /></div>
-              <h3 className="font-display text-[21px] tracking-[-0.03em]">{c.title}</h3>
-              <p className="mt-2 text-sm leading-[1.618] text-mist">{c.body}</p>
+      <Section id="services">
+        <Heading label="Services" title="Technology and data, nothing else." sub="Each institution keeps its own role. ARUS keeps the work between them continuous." />
+        <div className="grid grid-cols-1 gap-px border border-stone bg-stone md:grid-cols-4">
+          <Fade className="flex min-w-0 flex-col bg-ink p-5 text-paper md:col-span-2 md:row-span-2 md:p-8">
+            <p className="label text-tosca">Status</p>
+            <h3 className="mt-3 text-[28px] font-semibold tracking-[-0.01em] md:text-[34px]">See every step.</h3>
+            <p className="mt-2 max-w-[40ch] text-[16px] leading-[1.5] text-paper/80">Both sides read the same status for every handover, as it happens.</p>
+            <div className="mt-6 flex-1 overflow-x-auto">
+              <table className="w-full text-left font-mono text-[13px] tabular">
+                <thead>
+                  <tr className="label border-b border-paper/20 text-[11px] text-sky">
+                    <th className="py-2 font-normal">Reference</th>
+                    <th className="hidden py-2 font-normal sm:table-cell">From</th>
+                    <th className="hidden py-2 font-normal sm:table-cell">To</th>
+                    <th className="py-2 font-normal">Status</th>
+                    <th className="py-2 text-right font-normal">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.ref} className="border-b border-paper/10">
+                      <td className="py-3">{r.ref}</td>
+                      <td className="hidden py-3 text-paper/80 sm:table-cell">{r.from}</td>
+                      <td className="hidden py-3 text-paper/80 sm:table-cell">{r.to}</td>
+                      <td className="py-3"><span className={`mr-2 inline-block size-2 align-middle ${statusColour[r.status]}`} />{r.status}</td>
+                      <td className="py-3 text-right text-paper/80">{r.time}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+            <p className="label mt-4 text-[11px] text-paper/60">Illustrative data. Not a built product.</p>
+          </Fade>
+          <Fade delay={0.1} className="bg-white p-5 md:p-8">
+            <p className="label text-tosca-deep">Context</p>
+            <h3 className="mt-3 text-[22px] font-semibold">Carry the context.</h3>
+            <p className="mt-2 text-[15px] leading-[1.5] text-slate">A session carries context from one institution to the next. It carries no funds and no credentials.</p>
+          </Fade>
+          <Fade delay={0.2} className="bg-white p-5 md:p-8">
+            <p className="label text-tosca-deep">Consent</p>
+            <h3 className="mt-3 text-[22px] font-semibold">Record consent.</h3>
+            <p className="mt-2 text-[15px] leading-[1.5] text-slate">The customer gives consent at each institution. ARUS records it once, for both sides.</p>
+          </Fade>
+          <Fade delay={0.3} className="bg-paper-2 p-5 md:col-span-2 md:p-8">
+            <p className="label text-tosca-deep">Record</p>
+            <h3 className="mt-3 text-[22px] font-semibold">Show the record.</h3>
+            <p className="mt-2 max-w-[52ch] text-[15px] leading-[1.5] text-slate">Every step leaves a record both sides can read. When two records disagree, both sides see where.</p>
+          </Fade>
+        </div>
+      </Section>
+
+      <section id="how" className="relative scroll-mt-16 bg-white">
+        <div className="px-4 pt-16 md:px-8 md:pt-24"><div className="mx-auto max-w-[1200px]">
+          <Heading
+            label="How it works"
+            title="One handover, step by step."
+            sub="Example: a customer sells digital assets at a licensed trader and pays from their own account at a licensed payment provider."
+          />
+        </div></div>
+        <Fields left="Licensed trader" right="Licensed payment provider" middle="ARUS" className="h-[160px] md:h-[220px]" />
+        <div className="px-4 md:px-8"><div className="mx-auto grid max-w-[1200px] gap-8 pt-12 pb-16 sm:grid-cols-2 md:pb-24 lg:grid-cols-4">
+          {steps.map((s, i) => (
+            <Fade key={s.label} delay={i * 0.1} className="border-t border-stone pt-4">
+              <p className="label text-tosca-deep">{s.label}</p>
+              <p className="mt-3 text-[16px] leading-[1.5]">{s.body}</p>
+            </Fade>
           ))}
-        </div>
-        </div>
-      </Frame>
+        </div></div>
+      </section>
 
-      <River count={8} />
-
-      <Frame>
-        <div className="text-center">
-          <h2 className="mx-auto max-w-[16ch] font-display text-[42px] leading-[1] tracking-[-0.05em] lg:text-[68px]">Arus is piloting with partners.</h2>
-          <p className="mt-[21px] text-mist">Tell us your corridor and volume.</p>
-          <CoinButton href={CONTACT} className="mt-[34px]">Book a demo <ArrowRight className="size-4" /></CoinButton>
+      <Section id="company">
+        <Heading label="Company" title="What ARUS does, and what it does not." sub="We say what a thing does and what it does not do." />
+        <div className="grid gap-px border border-stone bg-stone md:grid-cols-2">
+          <Fade className="bg-white p-5 md:p-8">
+            <p className="label text-tosca-deep">ARUS does</p>
+            <ul className="mt-4 space-y-3">
+              {does.map((d) => <li key={d} className="border-t border-stone pt-3 text-[16px] leading-[1.5]">{d}</li>)}
+            </ul>
+          </Fade>
+          <Fade delay={0.1} className="bg-white p-5 md:p-8">
+            <p className="label text-slate">ARUS does not</p>
+            <ul className="mt-4 space-y-3">
+              {doesNot.map((d) => <li key={d} className="border-t border-stone pt-3 text-[16px] leading-[1.5]">{d}</li>)}
+            </ul>
+          </Fade>
         </div>
-      </Frame>
+      </Section>
 
-      <footer className="bg-blue px-[13px] pt-[55px] pb-[21px] text-white md:px-[34px]">
-        <div className="mx-auto max-w-[1280px]">
-          <div className="flex flex-col justify-between gap-[21px] text-[15px] md:flex-row">
-            <a href={CONTACT} className="hover:underline">corporate@arus.finance</a>
-            <div className="flex gap-[34px] text-white/80">
-              <a href="#products" className="hover:text-white">Products</a>
-              <a href="#use-cases" className="hover:text-white">Use cases</a>
-              <a href="#compliance" className="hover:text-white">Compliance</a>
+      <section className="bg-ink text-paper">
+        <div className="px-4 pt-20 md:px-8 md:pt-28"><div className="mx-auto max-w-[1200px]">
+          <p className="max-w-[24ch] font-serif text-[28px] leading-[1.35] md:text-[40px] md:leading-[1.3]">
+            A current is not the thing that moves. It is the moving.
+          </p>
+          <p className="mt-6 max-w-[56ch] font-serif text-[18px] leading-[1.5] text-paper/80">
+            We do not hold what passes. We do not own it. We do not decide it. We keep the line unbroken, so each institution can do its own part and the work continues.
+          </p>
+        </div></div>
+        <div className="relative h-[96px] md:h-[128px]"><ThroughLine className="top-1/2" /></div>
+        <div className="px-4 pb-16 md:px-8 md:pb-20"><div className="mx-auto max-w-[1200px]">
+          <p className="label text-sky">The line continues.</p>
+        </div></div>
+      </section>
+
+      <Section className="bg-paper">
+        <div className="grid gap-8 md:grid-cols-12 md:items-end">
+          <div className="md:col-span-8">
+            <h2 className="text-[32px] leading-[1.1] font-semibold tracking-[-0.02em] md:text-[46px] md:leading-[50px]">Talk to us.</h2>
+            <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.5] text-slate">
+              We work with licensed institutions that need to work with one another. Write to us and we will send a two-page note on how a connection would work for your institution.
+            </p>
+          </div>
+          <div className="md:col-span-4 md:text-right">
+            <Button href={CONTACT}>corporate@arus.finance</Button>
+          </div>
+        </div>
+      </Section>
+
+      <footer className="bg-ink px-4 pt-14 pb-8 text-paper md:px-8">
+        <div className="mx-auto max-w-[1200px]">
+          <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
+            <Wordmark reversed className="h-[28px] w-auto self-start" />
+            <div className="flex gap-8 text-[15px] text-paper/80">
+              <a href="#services" className="hover:text-paper">Services</a>
+              <a href="#how" className="hover:text-paper">How it works</a>
+              <a href="#company" className="hover:text-paper">Company</a>
             </div>
           </div>
-          <div ref={giant.ref} className="py-[13px]"><motion.p style={{ y: giant.y }} className="mt-[34px] font-display text-[26vw] leading-[1] tracking-[-0.08em] md:text-[22vw] md:leading-[0.85]">arus</motion.p></div>
-          <p className="relative mt-[34px] text-sm text-white/70">© 2026 Arus</p>
+          <p className="mt-12 max-w-[72ch] text-[13px] leading-[1.5] text-paper/70">{REQUIRED}</p>
+          <p className="label mt-6 text-[11px] text-paper/50">© 2026 ARUS</p>
         </div>
       </footer>
     </div>
