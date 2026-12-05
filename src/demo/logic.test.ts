@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { addressFor, decodePay, demoRoute, encodePay, guestUrl, isDemoPath, merchantUrl, newInvoice, resolvePayer, type Invoice } from "./logic";
+import { addressFor, decodePay, demoRoute, encodePay, guestUrl, isDemoPath, merchantUrl, newInvoice, newToken, relayKey, resolvePayer, SETTLE_MS, stageAt, type Invoice } from "./logic";
+import { KEY_RE } from "../../relay/server";
 
 const NOW = 1_796_000_000_000;
-const base = () => newInvoice(7, 2_000_000, "Kamar Deluxe 1 malam", NOW);
+const TOKEN = "k3j9x2ab";
+const base = () => newInvoice(7, 2_000_000, "Kamar Deluxe 1 malam", NOW, TOKEN);
 
 describe("addressFor", () => {
   test("is stable for the same invoice and network", () => {
@@ -41,7 +43,7 @@ describe("pay link", () => {
     expect(decodePay("INV-0007", encodePay({ ...base(), desc }))!.desc).toBe(desc);
   });
   test("stays short", () => {
-    expect(encodePay(base()).length).toBeLessThanOrEqual(42);
+    expect(encodePay(base()).length).toBeLessThanOrEqual(50);
     expect(guestUrl(base())).toBe(`/demo/customer/INV-0007/${encodePay(base())}`);
   });
   test("has no characters that need escaping in a URL fragment for ascii text", () => {
@@ -70,8 +72,10 @@ describe("resolvePayer", () => {
     expect(resolvePayer(undefined, link)).toEqual({ inv: link!, local: false });
   });
   test("uses the link when this phone holds a different invoice with the same number", () => {
-    const other: Invoice = { ...base(), amount: 500_000, desc: "Sarapan 2 orang" };
+    const other: Invoice = { ...base(), amount: 500_000, desc: "Sarapan 2 orang", token: "zzzzzzzz" };
     expect(resolvePayer(other, link)).toEqual({ inv: link!, local: false });
+    const oldLink = decodePay("INV-0007", encodePay({ ...base(), token: undefined }))!;
+    expect(resolvePayer({ ...other, token: undefined }, oldLink)).toEqual({ inv: oldLink, local: false });
   });
   test("uses the saved invoice for old links without data", () => {
     expect(resolvePayer(stored, null)).toEqual({ inv: stored, local: true });
@@ -135,5 +139,63 @@ describe("demo routes", () => {
     const u = new URL("https://arus.dimsky.xyz" + r.redirect);
     const [, id, ...rest] = (demoRoute(u.pathname, u.hash) as { route: string }).route.split("/");
     expect(decodePay(id, rest.join("/"))!.amount).toBe(2_000_000);
+  });
+});
+
+describe("relay token", () => {
+  test("is 8 random base36 characters", () => {
+    const a = newToken();
+    expect(a).toMatch(/^[0-9a-z]{8}$/);
+    expect(new Set(Array.from({ length: 200 }, newToken)).size).toBe(200);
+  });
+  test("new invoices get one", () => {
+    expect(newInvoice(7, 2_000_000, "x", NOW).token).toMatch(/^[0-9a-z]{8}$/);
+  });
+  test("travels in the pay link", () => {
+    expect(decodePay("INV-0007", encodePay(base()))!.token).toBe(TOKEN);
+  });
+  test("old links without a token still open, without one", () => {
+    const old = encodePay({ ...base(), token: undefined });
+    expect(old.split(".")[1]).toBe("00");
+    const inv = decodePay("INV-0007", old)!;
+    expect(inv.amount).toBe(2_000_000);
+    expect(inv.token).toBeUndefined();
+    expect(relayKey(inv)).toBeNull();
+  });
+  test("rejects a malformed token", () => {
+    expect(decodePay("INV-0007", "16ck0.00K3J9X2AB.cc0.tfq.x")).toBeNull();
+    expect(decodePay("INV-0007", "16ck0.00k3j9.cc0.tfq.x")).toBeNull();
+  });
+  test("relay key is unique per invoice and token, and passes the server check", () => {
+    const k = relayKey(base())!;
+    expect(k).toBe("INV-0007-k3j9x2ab");
+    expect(KEY_RE.test(k)).toBe(true);
+    expect(relayKey({ ...base(), token: "zzzzzzzz" })).not.toBe(k);
+  });
+  test("the saved invoice only counts as this phone's when the token matches", () => {
+    const stored = base();
+    expect(resolvePayer(stored, decodePay("INV-0007", encodePay(base())))).toEqual({ inv: stored, local: true });
+    const other = decodePay("INV-0007", encodePay({ ...base(), token: "zzzzzzzz" }))!;
+    expect(resolvePayer(stored, other)).toEqual({ inv: other, local: false });
+  });
+});
+
+describe("stageAt", () => {
+  const t0 = NOW;
+  test("detected at once with no confirmations", () => {
+    expect(stageAt(t0, t0)).toEqual({ status: "terdeteksi", confirmations: 0 });
+    expect(stageAt(t0, t0 - 500)).toEqual({ status: "terdeteksi", confirmations: 0 });
+  });
+  test("confirmation k lands at 1.3k s", () => {
+    expect(stageAt(t0, t0 + 1299)).toEqual({ status: "terdeteksi", confirmations: 0 });
+    expect(stageAt(t0, t0 + 1300)).toEqual({ status: "terdeteksi", confirmations: 1 });
+    expect(stageAt(t0, t0 + 2600)).toEqual({ status: "terdeteksi", confirmations: 2 });
+    expect(stageAt(t0, t0 + 3900)).toEqual({ status: "terdeteksi", confirmations: 3 });
+  });
+  test("paid at 1.3*3+0.6 s and after", () => {
+    expect(SETTLE_MS).toBe(4500);
+    expect(stageAt(t0, t0 + 4499).status).toBe("terdeteksi");
+    expect(stageAt(t0, t0 + 4500)).toEqual({ status: "lunas", confirmations: 3 });
+    expect(stageAt(t0, t0 + 3_600_000)).toEqual({ status: "lunas", confirmations: 3 });
   });
 });
