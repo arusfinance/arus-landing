@@ -144,7 +144,22 @@ export function encodePay(inv: Pick<Invoice, "amount" | "coin" | "network" | "re
   ].join(".");
 }
 
-export const payPath = (inv: Invoice) => `bayar/${inv.id}/${encodePay(inv)}`;
+const DEMO = "/demo";
+export const isDemoPath = (p: string) => p === DEMO || p.startsWith(`${DEMO}/`);
+export const merchantUrl = (r = "") => `${DEMO}/merchant${r ? `#/${r}` : ""}`;
+export const guestUrl = (inv: Pick<Invoice, "id" | "amount" | "coin" | "network" | "ref" | "lockUntil" | "desc">) =>
+  `${DEMO}/customer/${inv.id}/${encodePay(inv)}`;
+
+export function demoRoute(pathname: string, hash: string): { route: string } | { redirect: string } {
+  const parts = pathname.slice(DEMO.length).split("/").filter(Boolean);
+  const h = hash.replace(/^#\/?/, "");
+  if (parts[0] === "merchant") return { route: h };
+  if (parts[0] === "customer") return { route: parts.join("/") };
+  if (parts.length) return { redirect: merchantUrl() };
+  const [screen, ...rest] = h.split("/");
+  if (screen === "bayar") return { redirect: `${DEMO}/customer/${rest.join("/")}` };
+  return { redirect: merchantUrl(h) };
+}
 
 export function decodePay(id: string, payload: string | undefined): Invoice | null {
   if (!payload) return null;

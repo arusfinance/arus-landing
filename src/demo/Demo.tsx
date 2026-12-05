@@ -44,7 +44,9 @@ import {
   longDay,
   newInvoice,
   nextBatch,
-  payPath,
+  demoRoute,
+  guestUrl,
+  merchantUrl,
   payerRate,
   resolvePayer,
   rp,
@@ -62,22 +64,32 @@ import {
 const TOSCA = "#14B8A6";
 const TOSCA_DEEP = "#0B7A70";
 
-function useHashRoute() {
-  const read = () => window.location.hash.replace(/^#\/?/, "");
-  const [route, setRoute] = useState(read);
+function readRoute(): string {
+  const r = demoRoute(window.location.pathname, window.location.hash);
+  if ("route" in r) return r.route;
+  window.history.replaceState(null, "", r.redirect);
+  return readRoute();
+}
+
+const NAV = "arus-nav";
+function useRoute() {
+  const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const on = () => setRoute(read());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    const on = () => setRoute(readRoute());
+    const events = ["popstate", "hashchange", NAV];
+    events.forEach((e) => window.addEventListener(e, on));
+    return () => events.forEach((e) => window.removeEventListener(e, on));
   }, []);
   return route;
 }
 
-const go = (r: string) => {
-  window.location.hash = r ? `/${r}` : "";
+const nav = (url: string) => {
+  window.history.pushState(null, "", url);
+  window.dispatchEvent(new Event(NAV));
 };
+const go = (r: string) => nav(merchantUrl(r));
 
-const payLink = (inv: Invoice) => `${window.location.origin}/demo#/${payPath(inv)}`;
+const payLink = (inv: Invoice) => `${window.location.origin}${guestUrl(inv)}`;
 
 async function copyText(text: string, done: string, toast: (m: string) => void) {
   try {
@@ -711,7 +723,7 @@ export default function Demo() {
   const [sheet, setSheet] = useState(false);
   const [overlay, setOverlay] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
-  const route = useHashRoute();
+  const route = useRoute();
   const mainRef = useRef<HTMLElement>(null);
   const timers = useRef<number[]>([]);
   const stateRef = useRef(state);
@@ -739,7 +751,7 @@ export default function Demo() {
 
   const [screen, param, ...rest] = route.split("/");
   const stored = param ? state.invoices.find((i) => i.id === param) : undefined;
-  const payer = screen === "bayar" ? resolvePayer(stored, decodePay(param, rest.join("/"))) : undefined;
+  const payer = screen === "customer" ? resolvePayer(stored, decodePay(param, rest.join("/"))) : undefined;
   const current = screen === "tagihan" || payer?.local ? stored : undefined;
 
   useEffect(() => {
@@ -809,7 +821,7 @@ export default function Demo() {
       run: () => {
         const inv = current ?? state.invoices.find((i) => i.status === "menunggu");
         if (!inv) return setMsg("Buat tagihan baru dulu.");
-        go(payPath(inv));
+        nav(guestUrl(inv));
       },
     },
     { icon: Zap, label: "Simulasikan pembayaran", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) },

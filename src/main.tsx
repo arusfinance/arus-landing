@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import Demo from "./demo/Demo";
+import { isDemoPath } from "./demo/logic";
 
-const isDemo = window.location.pathname.replace(/\/+$/, "") === "/demo";
+const isDemo = isDemoPath(window.location.pathname);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

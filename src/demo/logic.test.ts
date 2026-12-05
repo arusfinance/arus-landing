@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressFor, decodePay, encodePay, newInvoice, payPath, resolvePayer, type Invoice } from "./logic";
+import { addressFor, decodePay, demoRoute, encodePay, guestUrl, isDemoPath, merchantUrl, newInvoice, resolvePayer, type Invoice } from "./logic";
 
 const NOW = 1_796_000_000_000;
 const base = () => newInvoice(7, 2_000_000, "Kamar Deluxe 1 malam", NOW);
@@ -42,7 +42,7 @@ describe("pay link", () => {
   });
   test("stays short", () => {
     expect(encodePay(base()).length).toBeLessThanOrEqual(42);
-    expect(payPath(base())).toBe(`bayar/INV-0007/${encodePay(base())}`);
+    expect(guestUrl(base())).toBe(`/demo/customer/INV-0007/${encodePay(base())}`);
   });
   test("has no characters that need escaping in a URL fragment for ascii text", () => {
     expect(encodePay(base())).toMatch(/^[A-Za-z0-9._~!*'()+-]+$/);
@@ -78,5 +78,62 @@ describe("resolvePayer", () => {
   });
   test("returns nothing for an old link on another phone", () => {
     expect(resolvePayer(undefined, null)).toEqual({ inv: undefined, local: false });
+  });
+});
+
+describe("demo routes", () => {
+  test("only /demo and paths under it open the demo", () => {
+    expect(isDemoPath("/demo")).toBe(true);
+    expect(isDemoPath("/demo/")).toBe(true);
+    expect(isDemoPath("/demo/merchant")).toBe(true);
+    expect(isDemoPath("/demo/customer/INV-0001/x")).toBe(true);
+    expect(isDemoPath("/")).toBe(false);
+    expect(isDemoPath("/demonstrate")).toBe(false);
+  });
+  test("builds merchant urls with a hash route", () => {
+    expect(merchantUrl()).toBe("/demo/merchant");
+    expect(merchantUrl("tagihan/INV-0007")).toBe("/demo/merchant#/tagihan/INV-0007");
+  });
+  test("reads the merchant app and its hash route", () => {
+    expect(demoRoute("/demo/merchant", "")).toEqual({ route: "" });
+    expect(demoRoute("/demo/merchant/", "#/")).toEqual({ route: "" });
+    expect(demoRoute("/demo/merchant", "#/tagihan/INV-0007")).toEqual({ route: "tagihan/INV-0007" });
+    expect(demoRoute("/demo/merchant", "#/baru")).toEqual({ route: "baru" });
+  });
+  test("reads the customer page from the path", () => {
+    expect(demoRoute("/demo/customer/INV-0007/abc.00.x", "")).toEqual({ route: "customer/INV-0007/abc.00.x" });
+    expect(demoRoute("/demo/customer/INV-0001/x", "")).toEqual({ route: "customer/INV-0001/x" });
+  });
+  test("sends /demo and unknown paths to the merchant app", () => {
+    expect(demoRoute("/demo", "")).toEqual({ redirect: "/demo/merchant" });
+    expect(demoRoute("/demo/", "")).toEqual({ redirect: "/demo/merchant" });
+    expect(demoRoute("/demo/apa", "")).toEqual({ redirect: "/demo/merchant" });
+  });
+  test("moves old hash links to their actor", () => {
+    expect(demoRoute("/demo", "#/bayar/INV-0007/16v7k.00.ccg.tpkwr6.Kamar+Deluxe+1+malam")).toEqual({
+      redirect: "/demo/customer/INV-0007/16v7k.00.ccg.tpkwr6.Kamar+Deluxe+1+malam",
+    });
+    expect(demoRoute("/demo/", "#/tagihan/INV-0007")).toEqual({ redirect: "/demo/merchant#/tagihan/INV-0007" });
+    expect(demoRoute("/demo", "#/riwayat")).toEqual({ redirect: "/demo/merchant#/riwayat" });
+  });
+  test("customer url survives a browser round trip with spaces, symbols and non-ascii", () => {
+    for (const desc of ["Kamar Deluxe 1 malam", "Spa 2 org. / 50% off + tip & pajak? #3, café", "朝食 ラーメン 🍜", "a..b/../c"]) {
+      const inv = { ...base(), desc };
+      const u = new URL("https://arus.dimsky.xyz" + guestUrl(inv));
+      expect(u.hash).toBe("");
+      expect(u.search).toBe("");
+      const r = demoRoute(u.pathname, u.hash) as { route: string };
+      const [screen, id, ...rest] = r.route.split("/");
+      expect(screen).toBe("customer");
+      expect(id).toBe("INV-0007");
+      expect(decodePay(id, rest.join("/"))!.desc).toBe(desc);
+    }
+  });
+  test("an old link and its redirect decode to the same invoice", () => {
+    const data = encodePay(base());
+    const r = demoRoute("/demo", `#/bayar/INV-0007/${data}`) as { redirect: string };
+    const u = new URL("https://arus.dimsky.xyz" + r.redirect);
+    const [, id, ...rest] = (demoRoute(u.pathname, u.hash) as { route: string }).route.split("/");
+    expect(decodePay(id, rest.join("/"))!.amount).toBe(2_000_000);
   });
 });
