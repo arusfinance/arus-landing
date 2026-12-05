@@ -64,7 +64,10 @@ export default function App() {
             <a href="#use-cases" className="hover:text-blue">Use cases</a>
             <a href="#compliance" className="hover:text-blue">Compliance</a>
           </nav>
-          <a href={CONTACT} className="rounded-md bg-blue px-[13px] py-2 text-[15px] text-white transition-colors hover:bg-blue-hi md:px-[21px]">Book a demo</a>
+          <div className="flex items-center gap-[13px] md:gap-[21px]">
+            <a href="/demo" className="text-[15px] text-blue hover:text-blue-hi">Coba demo</a>
+            <a href={CONTACT} className="rounded-md bg-blue px-[13px] py-2 text-[15px] text-white transition-colors hover:bg-blue-hi md:px-[21px]">Book a demo</a>
+          </div>
         </div>
       </header>
 

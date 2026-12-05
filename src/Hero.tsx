@@ -47,6 +47,9 @@ export function Hero() {
             <a href={CONTACT} className="inline-block rounded-md bg-ink px-[21px] py-[13px] text-white transition-colors hover:bg-black">
               Book a demo
             </a>
+            <a href="/demo" className="ml-[21px] inline-block py-[13px] text-blue underline-offset-4 hover:underline">
+              Coba demo
+            </a>
           </motion.div>
         </motion.div>
         <motion.div style={{ y: artY, rotate: artRotate, x: tiltX, translateY: tiltY }}>
