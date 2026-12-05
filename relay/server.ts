@@ -8,7 +8,7 @@ type Opts = { now?: () => number; ttlMs?: number; capacity?: number; rateMax?: n
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
-export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 5000, rateMax = 30, rateWindowMs = 10_000, maxIps = 10_000 }: Opts = {}) {
+export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 5000, rateMax = 300, rateWindowMs = 10_000, maxIps = 10_000 }: Opts = {}) {
   const store = new Map<string, Paid>();
   const hits = new Map<string, { start: number; count: number }>();
 
