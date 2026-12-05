@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   Clock,
   Copy,
+  Eye,
   House,
   Landmark,
   Plus,
@@ -34,15 +35,18 @@ import {
   cryptoAmount,
   dayLabel,
   digits,
+  addressFor,
+  decodePay,
   driftRef,
-  fakeAddress,
   fakeHash,
   grouped,
   load,
   longDay,
   newInvoice,
   nextBatch,
+  payPath,
   payerRate,
+  resolvePayer,
   rp,
   rpRate,
   sameDay,
@@ -73,7 +77,16 @@ const go = (r: string) => {
   window.location.hash = r ? `/${r}` : "";
 };
 
-const payLink = (id: string) => `${window.location.origin}/demo#/bayar/${id}`;
+const payLink = (inv: Invoice) => `${window.location.origin}/demo#/${payPath(inv)}`;
+
+async function copyText(text: string, done: string, toast: (m: string) => void) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast(text);
+  }
+}
 
 type Tone = "wait" | "ok" | "warn" | "info";
 function Pill({ tone, children }: { tone: Tone; children: React.ReactNode }) {
@@ -190,7 +203,7 @@ function Home({ state, now }: { state: State; now: number }) {
         <Plus className="h-5 w-5" /> Tagihan baru
       </button>
 
-      <Section title="Tagihan terbaru" right={<button onClick={() => go("riwayat")} className="text-[12px] text-blue">Lihat semua</button>}>
+      <Section title="Tagihan terbaru" right={<button onClick={() => go("riwayat")} className="-my-[13px] -mr-2 px-2 py-[13px] text-[12px] text-blue">Lihat semua</button>}>
         <div className="border border-line">
           {state.invoices.slice(0, 6).map((i) => (
             <InvoiceRow key={i.id} inv={i} now={now} />
@@ -234,8 +247,8 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
       </div>
       <div className="mt-3 flex gap-2">
         {[500_000, 2_000_000, 5_000_000].map((v) => (
-          <button type="button" key={v} onClick={() => (setAmount(v), setErr(""))} className="border border-line bg-white px-[10px] py-[6px] font-mono text-[12px] hover:border-blue">
-            {rp(v)}
+          <button type="button" key={v} onClick={() => (setAmount(v), setErr(""))} className="group -my-[6px] py-[6px]">
+            <span className="block border border-line bg-white px-[10px] py-[6px] font-mono text-[12px] group-hover:border-blue">{rp(v)}</span>
           </button>
         ))}
       </div>
@@ -264,7 +277,7 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
 function TopBar({ title, back }: { title: string; back: string }) {
   return (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => go(back)} aria-label="Kembali" className="-ml-2 p-2">
+      <button type="button" onClick={() => go(back)} aria-label="Kembali" className="-my-1 -ml-3 p-3">
         <ChevronLeft className="h-5 w-5" />
       </button>
       <div className="text-[15px] font-medium">{title}</div>
@@ -308,20 +321,13 @@ function InvoiceView({
   const s = statusOf(inv, now);
   const expired = inv.status === "menunggu" && now >= inv.lockUntil;
   const amt = inv.paidCrypto ?? cryptoAmount(inv);
-  const link = payLink(inv.id);
+  const link = payLink(inv);
   const relock = (patch: Partial<Invoice>) => update(inv.id, { lockUntil: Date.now() + LOCK_MS, ...patch });
   const pickCoin = (c: Coin) => {
     const network = COINS[c].networks[0];
-    relock({ coin: c, network, ref: COINS[c].ref, address: fakeAddress(network) });
+    relock({ coin: c, network, ref: COINS[c].ref, address: addressFor(inv.id, network) });
   };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast("Payment link disalin");
-    } catch {
-      toast(link);
-    }
-  };
+  const copy = () => copyText(link, "Payment link disalin", toast);
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: `Tagihan ${MERCHANT.name}`, text: `${inv.desc} ${rp(inv.amount)}`, url: link });
@@ -366,12 +372,19 @@ function InvoiceView({
           </div>
           <div className="mt-2 text-center text-[12px] text-mist">Tamu memindai QR dengan wallet atau kamera HP</div>
 
-          <div className="mt-[13px] flex items-center gap-2 border border-line bg-white px-3 py-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{link.replace(/^https?:\/\//, "")}</span>
-            <button onClick={copy} aria-label="Salin link" className="p-1 text-blue">
+          <div className="mt-[13px] flex items-center gap-1 border border-line bg-white py-1 pl-3 pr-1">
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px]">
+                Link bayar <span className="font-mono" data-testid="link-id">{inv.id}</span>
+              </div>
+              <div className="truncate font-mono text-[11px] text-mist" data-testid="pay-link">
+                {link.replace(/^https?:\/\//, "")}
+              </div>
+            </div>
+            <button onClick={copy} aria-label="Salin link" className="flex h-11 w-11 items-center justify-center text-blue">
               <Copy className="h-4 w-4" />
             </button>
-            <button onClick={share} aria-label="Bagikan link" className="p-1 text-blue">
+            <button onClick={share} aria-label="Bagikan link" className="flex h-11 w-11 items-center justify-center text-blue">
               <Share2 className="h-4 w-4" />
             </button>
           </div>
@@ -379,19 +392,15 @@ function InvoiceView({
           <Section title="Stablecoin">
             <div className="grid grid-cols-3 gap-px border border-line bg-line">
               {(Object.keys(COINS) as Coin[]).map((c) => (
-                <button key={c} onClick={() => pickCoin(c)} className={`py-[10px] font-mono text-[14px] ${inv.coin === c ? "bg-ink text-white" : "bg-white hover:bg-paper"}`}>
+                <button key={c} onClick={() => pickCoin(c)} className={`min-h-11 font-mono text-[14px] ${inv.coin === c ? "bg-ink text-white" : "bg-white hover:bg-paper"}`}>
                   {c}
                 </button>
               ))}
             </div>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-[1px] flex flex-wrap gap-x-2">
               {COINS[inv.coin].networks.map((n) => (
-                <button
-                  key={n}
-                  onClick={() => relock({ network: n, address: fakeAddress(n) })}
-                  className={`border px-[10px] py-[5px] text-[12px] ${inv.network === n ? "border-blue bg-sky/40 text-blue-hi" : "border-line bg-white"}`}
-                >
-                  {n}
+                <button key={n} onClick={() => relock({ network: n, address: addressFor(inv.id, n) })} className="py-[7px]">
+                  <span className={`block border px-[10px] py-[5px] text-[12px] ${inv.network === n ? "border-blue bg-sky/40 text-blue-hi" : "border-line bg-white"}`}>{n}</span>
                 </button>
               ))}
             </div>
@@ -540,22 +549,113 @@ function History({ state, now }: { state: State; now: number }) {
   );
 }
 
-function PayerPage({ inv }: { inv?: Invoice }) {
-  return (
-    <div className="px-[21px] pb-[34px] pt-[34px]">
-      <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Halaman checkout pembayar</div>
-      <h1 className="mt-2 text-[22px] font-medium">{MERCHANT.name}</h1>
-      {inv ? (
-        <div className="mt-3 font-mono text-[28px]">{rp(inv.amount)}</div>
+function PayerPage({ inv, local, now, toast, onPanel }: { inv?: Invoice; local: boolean; now: number; toast: (m: string) => void; onPanel: () => void }) {
+  const head = (
+    <header className="flex items-center justify-between bg-white px-[21px] py-[11px]">
+      {local ? (
+        <button onClick={onPanel} aria-label="ARUS" className="-mx-2 -my-[14px] px-2 py-[14px]" data-testid="logo">
+          <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[16px] w-auto" />
+        </button>
       ) : (
-        <p className="mt-3 text-[14px] leading-relaxed text-mist">
-          Tagihan ini dibuat di HP merchant pada demo. Di aplikasi nyata, halaman ini menampilkan nominal, pilihan stablecoin dan jaringan, kurs terkunci 5 menit, serta alamat tagihan untuk dibayar dari wallet kripto atau dari akun Indodax.
-        </p>
+        <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[16px] w-auto" />
       )}
-      <button onClick={() => go("")} className="mt-[34px] w-full border border-ink py-[12px] text-[15px]">
-        Kembali ke app merchant
-      </button>
-    </div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-mist">Checkout pembayar</div>
+    </header>
+  );
+  if (!inv)
+    return (
+      <>
+        {head}
+        <div className="px-[21px] pb-[34px] pt-[34px]" data-testid="payer-missing">
+          <h1 className="text-[22px] font-medium">Data tagihan tidak terbaca</h1>
+          <p className="mt-3 text-[14px] leading-relaxed text-mist">
+            Link ini tidak membawa nominal tagihan. Minta merchant menampilkan QR tagihan lagi, lalu pindai ulang atau buka link barunya.
+          </p>
+        </div>
+      </>
+    );
+  const amt = inv.paidCrypto ?? cryptoAmount(inv);
+  const expired = inv.status === "menunggu" && now >= inv.lockUntil;
+  return (
+    <>
+      {head}
+      <div className="px-[21px] pb-[34px] pt-[21px]" data-testid="payer">
+        {local && (
+          <button onClick={() => go(`tagihan/${inv.id}`)} className="-my-3 -ml-3 flex items-center gap-1 py-3 pl-2 pr-3 text-[13px] text-blue" data-testid="payer-back">
+            <ChevronLeft className="h-5 w-5" /> Kembali ke tagihan {inv.id}
+          </button>
+        )}
+        <div className="mt-[13px] text-[13px] text-mist">Bayar ke</div>
+        <h1 className="text-[22px] font-medium leading-tight">{MERCHANT.name}</h1>
+        <div className="mt-[13px] font-mono text-[32px] leading-none tracking-[-0.02em]" data-testid="payer-amount">
+          {rp(inv.amount)}
+        </div>
+        <div className="mt-2 text-[14px] text-mist">
+          {inv.desc} <span className="font-mono text-[12px]">{inv.id}</span>
+        </div>
+
+        {inv.status === "lunas" ? (
+          <div className="mt-[21px] flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }} data-testid="payer-paid">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center text-white" style={{ background: TOSCA_DEEP }}>
+              <Check className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="text-[18px] font-medium" style={{ color: TOSCA_DEEP }}>
+                Lunas
+              </div>
+              <div className="text-[13px] text-mist">
+                {crypto(amt, inv.coin)} diterima, {clock(inv.paidAt!)} WIB
+              </div>
+            </div>
+          </div>
+        ) : inv.status === "terdeteksi" ? (
+          <div className="mt-[21px] flex items-center gap-2 border border-line bg-white p-[21px] text-[15px]">
+            <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Menunggu konfirmasi blok
+          </div>
+        ) : (
+          <>
+            <div className={`mx-auto mt-[21px] aspect-square w-[200px] border border-line bg-white p-2 ${expired ? "opacity-25" : ""}`}>
+              <Qr text={payLink(inv)} />
+            </div>
+            <div className="mt-[21px] border border-line bg-white px-[13px] pb-[6px] pt-[13px]">
+              <div className="text-[12px] text-mist">Kirim tepat</div>
+              <div className={`mt-1 font-mono text-[28px] leading-none ${expired ? "text-mist line-through" : ""}`} data-testid="payer-crypto">
+                {crypto(amt, inv.coin)}
+              </div>
+              <div className="mt-2 border-t border-line">
+                <Row k="Koin" v={inv.coin} />
+                <Row k="Jaringan" v={inv.network} />
+                <Row k="Kurs" v={`${rpRate(payerRate(inv))} per ${inv.coin}`} />
+              </div>
+              <div className="border-t border-line py-[7px]">
+                <div className="text-[13px] text-mist">Alamat tujuan ({inv.network})</div>
+                <div className="mt-1 flex items-center gap-1">
+                  <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="payer-address">
+                    {inv.address}
+                  </span>
+                  <button onClick={() => copyText(inv.address, "Alamat disalin", toast)} aria-label="Salin alamat" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-blue">
+                    <Copy className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="mt-[13px]">
+              {expired ? (
+                <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
+                  <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
+                  Jangan kirim dengan jumlah ini. Minta merchant menghitung ulang kurs, lalu pindai QR barunya.
+                </div>
+              ) : (
+                <Countdown ms={inv.lockUntil - now} />
+              )}
+            </div>
+            <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
+              Kirim dari wallet kripto atau akun Indodax. Merchant menerima {rp(inv.amount)} penuh. Risiko kurs selama terkunci ditanggung ARUS.
+            </p>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -582,7 +682,7 @@ function DemoSheet({ onClose, actions }: { onClose: () => void; actions: { icon:
       <div className="animate-[demo-fade_.2s_ease] bg-white p-[21px]" onClick={(e) => e.stopPropagation()} data-testid="demo-sheet">
         <div className="flex items-center justify-between">
           <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Panel presenter</div>
-          <button onClick={onClose} aria-label="Tutup" className="p-1">
+          <button onClick={onClose} aria-label="Tutup" className="-m-3 p-3">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -612,6 +712,7 @@ export default function Demo() {
   const [overlay, setOverlay] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const route = useHashRoute();
+  const mainRef = useRef<HTMLElement>(null);
   const timers = useRef<number[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -636,8 +737,14 @@ export default function Demo() {
     setNow(Date.now());
   }, []);
 
-  const [screen, param] = route.split("/");
-  const current = screen === "tagihan" ? state.invoices.find((i) => i.id === param) : undefined;
+  const [screen, param, ...rest] = route.split("/");
+  const stored = param ? state.invoices.find((i) => i.id === param) : undefined;
+  const payer = screen === "bayar" ? resolvePayer(stored, decodePay(param, rest.join("/"))) : undefined;
+  const current = screen === "tagihan" || payer?.local ? stored : undefined;
+
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [screen, param]);
 
   const simulate = useCallback(
     (id?: string) => {
@@ -691,10 +798,20 @@ export default function Demo() {
     setState(seed(Date.now()));
     setOverlay(null);
     go("");
+    mainRef.current?.scrollTo(0, 0);
     setMsg("Demo direset.");
   };
 
   const actions = [
+    {
+      icon: Eye,
+      label: "Lihat sebagai tamu",
+      run: () => {
+        const inv = current ?? state.invoices.find((i) => i.status === "menunggu");
+        if (!inv) return setMsg("Buat tagihan baru dulu.");
+        go(payPath(inv));
+      },
+    },
     { icon: Zap, label: "Simulasikan pembayaran", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) },
     {
       icon: Clock,
@@ -720,7 +837,7 @@ export default function Demo() {
   let body: React.ReactNode;
   if (screen === "baru") body = <NewInvoice onCreate={create} />;
   else if (screen === "riwayat") body = <History state={state} now={now} />;
-  else if (screen === "bayar") body = <PayerPage inv={state.invoices.find((i) => i.id === param)} />;
+  else if (payer) body = <PayerPage inv={payer.inv} local={payer.local} now={now} toast={setMsg} onPanel={() => setSheet(true)} />;
   else if (screen === "tagihan" && current) body = <InvoiceView inv={current} now={now} update={update} simulate={simulate} toast={setMsg} />;
   else body = <Home state={state} now={now} />;
 
@@ -743,8 +860,9 @@ export default function Demo() {
         <div className="relative z-[60] bg-[#FFF3D6] py-[5px] text-center font-mono text-[10px] uppercase tracking-[0.08em] text-[#8A5A00] sm:pt-[10px]" data-testid="sim-label">
           Simulasi, bukan transaksi nyata
         </div>
+        {!payer && (
         <header className="flex items-center justify-between bg-white px-[21px] py-[11px]">
-          <button onClick={() => setSheet(true)} aria-label="ARUS" className="-m-2 p-2" data-testid="logo">
+          <button onClick={() => setSheet(true)} aria-label="ARUS" className="-mx-2 -my-[14px] px-2 py-[14px]" data-testid="logo">
             <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[16px] w-auto" />
           </button>
           <div className="text-right text-[12px] leading-tight">
@@ -752,10 +870,12 @@ export default function Demo() {
             <div className="font-mono text-[10px] text-mist">Merchant</div>
           </div>
         </header>
+        )}
         <div className="h-[3px] shrink-0" style={{ background: TOSCA }} />
 
-        <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{body}</main>
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{body}</main>
 
+        {!payer && (
         <nav className="grid shrink-0 grid-cols-3 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
           {[
             { id: "home", r: "", icon: House, label: "Beranda" },
@@ -768,6 +888,7 @@ export default function Demo() {
             </button>
           ))}
         </nav>
+        )}
 
         {msg && (
           <div className="absolute inset-x-[21px] bottom-[76px] z-50 animate-[demo-fade_.2s_ease] bg-ink px-[13px] py-[10px] text-center text-[13px] text-white" data-testid="toast">

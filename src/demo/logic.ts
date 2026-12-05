@@ -80,8 +80,21 @@ export const batchRef = (batch: number) => {
 
 const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-export const fakeAddress = (network: string) =>
-  network === "Tron" ? "T" + Array.from({ length: 33 }, () => B58[Math.floor(Math.random() * 58)]).join("") : "0x" + hex(40);
+function seeded(text: string) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export function addressFor(id: string, network: string) {
+  const r = seeded(`${id}:${network}`);
+  const pick = (abc: string, n: number) => Array.from({ length: n }, () => abc[Math.floor(r() * abc.length)]).join("");
+  return network === "Tron" ? "T" + pick(B58, 33) : "0x" + pick("0123456789abcdef", 40);
+}
 export const fakeHash = (network: string) => (network === "Tron" ? hex(64) : "0x" + hex(64));
 export const short = (s: string, a = 8, b = 6) => (s.length > a + b + 3 ? `${s.slice(0, a)}...${s.slice(-b)}` : s);
 
@@ -102,7 +115,7 @@ export function newInvoice(seq: number, amount: number, desc: string, now: numbe
     network: "Tron",
     ref: COINS.USDT.ref,
     lockUntil: now + LOCK_MS,
-    address: fakeAddress("Tron"),
+    address: addressFor(`INV-${String(seq).padStart(4, "0")}`, "Tron"),
   };
 }
 
@@ -112,9 +125,49 @@ function seedPaid(seq: number, amount: number, desc: string, coin: Coin, network
     coin,
     network,
     ref: COINS[coin].ref,
-    address: fakeAddress(network),
+    address: addressFor(`INV-${String(seq).padStart(4, "0")}`, network),
   };
   return { ...inv, status: "lunas", paidAt, txHash: fakeHash(network), confirmations: CONFIRMATIONS, paidCrypto: cryptoAmount(inv) };
+}
+
+const COIN_LIST = Object.keys(COINS) as Coin[];
+
+export function encodePay(inv: Pick<Invoice, "amount" | "coin" | "network" | "ref" | "lockUntil" | "desc">) {
+  const c = COIN_LIST.indexOf(inv.coin);
+  const n = COINS[inv.coin].networks.indexOf(inv.network);
+  return [
+    inv.amount.toString(36),
+    `${c}${n}`,
+    inv.ref.toString(36),
+    Math.round(inv.lockUntil / 1000).toString(36),
+    encodeURIComponent(inv.desc).replace(/%20/g, "+"),
+  ].join(".");
+}
+
+export const payPath = (inv: Invoice) => `bayar/${inv.id}/${encodePay(inv)}`;
+
+export function decodePay(id: string, payload: string | undefined): Invoice | null {
+  if (!payload) return null;
+  const [a, cn, r, l, ...rest] = payload.split(".");
+  if (!rest.length || ![a, r, l].every((x) => /^[0-9a-z]+$/.test(x)) || !/^\d\d$/.test(cn)) return null;
+  const coin = COIN_LIST[Number(cn[0])];
+  const network = coin && COINS[coin].networks[Number(cn[1])];
+  const amount = parseInt(a, 36);
+  const ref = parseInt(r, 36);
+  const lockUntil = parseInt(l, 36) * 1000;
+  if (!network || amount < MIN_AMOUNT || amount > MAX_AMOUNT || !ref) return null;
+  let desc: string;
+  try {
+    desc = decodeURIComponent(rest.join(".").replace(/\+/g, " ")) || "Pembayaran";
+  } catch {
+    return null;
+  }
+  return { id, amount, desc, coin, network, ref, lockUntil, createdAt: lockUntil - LOCK_MS, status: "menunggu", address: addressFor(id, network) };
+}
+
+export function resolvePayer(stored: Invoice | undefined, link: Invoice | null): { inv: Invoice | undefined; local: boolean } {
+  if (stored && (!link || (stored.amount === link.amount && stored.desc === link.desc))) return { inv: stored, local: true };
+  return { inv: link ?? undefined, local: false };
 }
 
 export function seed(now: number): State {
