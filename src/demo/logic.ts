@@ -55,6 +55,12 @@ export const rpRate = (n: number) => "Rp" + (n < 10 ? en3.format(n) : en0.format
 export const tokenAmount = (cents: number) => en2.format(cents / 100);
 export const crypto = (q: Pick<Quote, "cents" | "coin">) => `${tokenAmount(q.cents)} ${q.coin}`;
 export const choiceLabel = (cents: number, coin: Coin, network: string) => `${tokenAmount(cents)} ${coin} di jaringan ${network}`;
+export const STEPS = ["Token", "Jaringan", "Bayar"] as const;
+export const networkWarning = (tab: "address" | "exchange", coin: Coin, network: string) =>
+  tab === "address"
+    ? `Kirim hanya ${coin} di jaringan ${network}. Token atau jaringan yang salah bisa membuat dana hilang.`
+    : `Penarikan dari ${EXCHANGES[0]} harus ${coin} di jaringan ${network}. Jaringan lain tidak terpantau di tagihan ini.`;
+export const soonLine = () => `${SOON_EXCHANGES.join(" dan ")} segera tersedia.`;
 export const networkCount = (coin: Coin) => `${COINS[coin].networks.length} jaringan`;
 export const digits = (s: string) => Number(s.replace(/[^0-9]/g, "")) || 0;
 export const grouped = (n: number) => (n ? en0.format(n) : "");
@@ -64,6 +70,7 @@ const DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const wib = (ts: number) => new Date(ts + WIB);
 const pad = (n: number) => String(n).padStart(2, "0");
 export const clock = (ts: number) => `${pad(wib(ts).getUTCHours())}.${pad(wib(ts).getUTCMinutes())}`;
+export const expiredLine = (lockUntil: number) => `Kurs habis ${clock(lockUntil)} WIB`;
 export const dayLabel = (ts: number) => `${wib(ts).getUTCDate()} ${MONTHS[wib(ts).getUTCMonth()]}`;
 export const longDay = (ts: number) => `${DAYS[wib(ts).getUTCDay()]}, ${dayLabel(ts)}`;
 export const dayStart = (ts: number) => Math.floor((ts + WIB) / DAY) * DAY - WIB;

@@ -3,6 +3,10 @@ import {
   addressOf,
   baseCents,
   choiceLabel,
+  STEPS,
+  networkWarning,
+  soonLine,
+  expiredLine,
   networkCount,
   startRefs,
   COINS,
@@ -290,5 +294,21 @@ describe("checkout choice", () => {
     expect(Object.keys(r)).toEqual(["USDC", "IDRX"]);
     expect(r.IDRX).toBe(1);
     expect(Math.abs(r.USDC - 16_000)).toBeLessThanOrEqual(40);
+  });
+});
+
+describe("payment screen copy", () => {
+  test("three steps: token, network, payment", () => {
+    expect(STEPS).toEqual(["Token", "Jaringan", "Bayar"]);
+  });
+  test("one network warning worded for the active tab", () => {
+    expect(networkWarning("address", "USDC", "Base")).toBe("Kirim hanya USDC di jaringan Base. Token atau jaringan yang salah bisa membuat dana hilang.");
+    expect(networkWarning("exchange", "IDRX", "Solana")).toBe("Penarikan dari Indodax harus IDRX di jaringan Solana. Jaringan lain tidak terpantau di tagihan ini.");
+  });
+  test("exchanges that are not live yet are one plain sentence", () => {
+    expect(soonLine()).toBe("Tokocrypto dan Pintu segera tersedia.");
+  });
+  test("expired rate reads as plain text with the WIB time", () => {
+    expect(expiredLine(Date.UTC(2026, 11, 6, 4, 58))).toBe("Kurs habis 11.58 WIB");
   });
 });
