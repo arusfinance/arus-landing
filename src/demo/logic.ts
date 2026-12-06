@@ -1,4 +1,4 @@
-export type Coin = "USDC" | "IDRX";
+export type Coin = "USDT" | "USDC" | "IDRX";
 export type Status = "menunggu" | "terdeteksi" | "lunas";
 
 export const EXCHANGES = ["Indodax"] as const;
@@ -39,6 +39,7 @@ const DAY = 24 * 3600 * 1000;
 const KEY = "arus-demo-merchant-v2";
 
 export const COINS: Record<Coin, { ref: number; spread: number; networks: string[] }> = {
+  USDT: { ref: 16_000, spread: 0.01, networks: ["Solana"] },
   USDC: { ref: 16_000, spread: 0.01, networks: ["Solana", "Base"] },
   IDRX: { ref: 1, spread: 0.005, networks: ["Solana", "Base"] },
 };
@@ -61,7 +62,10 @@ export const networkWarning = (tab: "address" | "exchange", coin: Coin, network:
     ? `Kirim hanya ${coin} di jaringan ${network}. Token atau jaringan yang salah bisa membuat dana hilang.`
     : `Penarikan dari ${EXCHANGES[0]} harus ${coin} di jaringan ${network}. Jaringan lain tidak terpantau di tagihan ini.`;
 export const soonLine = () => `${SOON_EXCHANGES.join(" dan ")} segera tersedia.`;
-export const networkCount = (coin: Coin) => `${COINS[coin].networks.length} jaringan`;
+export const networkCount = (coin: Coin) => {
+  const n = COINS[coin].networks;
+  return n.length === 1 ? `Hanya jaringan ${n[0]}` : `${n.length} jaringan`;
+};
 export const digits = (s: string) => Number(s.replace(/[^0-9]/g, "")) || 0;
 export const grouped = (n: number) => (n ? en0.format(n) : "");
 
@@ -76,23 +80,11 @@ export const longDay = (ts: number) => `${DAYS[wib(ts).getUTCDay()]}, ${dayLabel
 export const dayStart = (ts: number) => Math.floor((ts + WIB) / DAY) * DAY - WIB;
 export const sameDay = (a: number, b: number) => dayStart(a) === dayStart(b);
 
-export function batchFor(paidAt: number) {
-  const d = dayStart(paidAt);
-  if (paidAt <= d + 8.5 * 3600e3) return d + 9 * 3600e3;
-  if (paidAt <= d + 14.5 * 3600e3) return d + 15 * 3600e3;
-  return d + DAY + 9 * 3600e3;
-}
-
-export function nextBatch(now: number) {
-  const d = dayStart(now);
-  if (now < d + 9 * 3600e3) return d + 9 * 3600e3;
-  if (now < d + 15 * 3600e3) return d + 15 * 3600e3;
-  return d + DAY + 9 * 3600e3;
-}
-
-export const batchRef = (batch: number) => {
-  const t = wib(batch);
-  return `BIFAST-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}00`;
+export const INSTANT_LINE = "Rupiah dikirim ke rekening Anda secara instan setelah lunas.";
+export const transferLine = (paidAt: number) => `Ditransfer ke rekening ${BANK}, ${clock(paidAt)} WIB`;
+export const transferRef = (inv: Pick<Invoice, "id" | "paidAt">) => {
+  const t = wib(inv.paidAt ?? 0);
+  return `BIFAST-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}-${inv.id.slice(4)}`;
 };
 
 const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
@@ -236,6 +228,7 @@ export function seed(now: number): State {
     [600_000, "Antar jemput bandara", "USDC", "Base", 22 * 60 * m, W],
     [4_500_000, "Sewa villa 3 malam", "USDC", "Solana", 19 * 60 * m, { method: "pakd", exchange: "Indodax" }],
     [750_000, "Kelas memasak Bali", "IDRX", "Base", 5 * 60 * m, W],
+    [1_200_000, "Tur sunrise Gunung Batur", "USDT", "Solana", 4 * 60 * m, W],
     [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m, { method: "wallet" }],
     [350_000, "Sarapan dan spa", "IDRX", "Solana", 100 * m, W],
     [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDC", "Solana", 25 * m, { method: "pakd", exchange: "Indodax" }],

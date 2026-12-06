@@ -77,9 +77,14 @@ describe("relay lock", () => {
     s.tick(300_000);
     expect((await (await s.lock("INV-0004-aaaaaaaa")).json()).cents).toBe(12_626);
   });
+  test("accepts USDT on Solana", async () => {
+    const r = await setup().lock(KEY, { coin: "USDT", network: "Solana" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ coin: "USDT", network: "Solana" });
+  });
   test("rejects coins and networks outside the list, and junk fields", async () => {
     const s = setup();
-    for (const bad of [{ coin: "USDT" }, { network: "Tron" }, { network: "Ethereum" }, { cents: 0 }, { cents: 1.5 }, { ref: "16000" }, { ref: 0 }, { amount: 5 }, { amount: "2000000" }])
+    for (const bad of [{ coin: "USDT" }, { coin: "USDT", network: "Base" }, { network: "Tron" }, { network: "Ethereum" }, { cents: 0 }, { cents: 1.5 }, { ref: "16000" }, { ref: 0 }, { amount: 5 }, { amount: "2000000" }])
       expect((await s.lock(KEY, bad)).status).toBe(400);
     expect((await s.call("POST", `/api/lock/${KEY}`, undefined, "1.1.1.1", "not json")).status).toBe(400);
   });

@@ -37,12 +37,13 @@ import {
   addressOf,
   announce,
   baseCents,
-  batchFor,
-  batchRef,
+  INSTANT_LINE,
+  transferLine,
+  transferRef,
   clearSaved,
   clock,
   crypto,
-  dayLabel,
+  dayStart,
   digits,
   decodePay,
   driftRef,
@@ -61,7 +62,6 @@ import {
   load,
   longDay,
   newInvoice,
-  nextBatch,
   relayKey,
   relayLock,
   relayPay,
@@ -211,8 +211,6 @@ function InvoiceRow({ inv, transferred }: { inv: Invoice; transferred?: boolean 
 function Home({ state, now }: { state: State; now: number }) {
   const paidToday = state.invoices.filter((i) => i.status === "lunas" && i.paidAt && sameDay(i.paidAt, now));
   const total = paidToday.reduce((a, i) => a + i.amount, 0);
-  const nb = nextBatch(now);
-  const pending = state.invoices.filter((i) => i.status === "lunas" && i.paidAt && batchFor(i.paidAt) === nb);
   return (
     <div className="px-[21px] pb-[34px] pt-[21px]">
       <div className="text-[13px] text-mist">Selamat datang</div>
@@ -235,11 +233,8 @@ function Home({ state, now }: { state: State; now: number }) {
         <button onClick={() => go("riwayat")} className="mt-[13px] flex w-full items-center gap-3 text-left">
           <Landmark className="h-5 w-5 shrink-0 text-sky" />
           <div className="flex-1 text-[13px] leading-snug">
-            Transfer berikutnya pukul <b className="font-mono font-medium">{clock(nb)} WIB</b>
-            {!sameDay(nb, now) && " besok"}
-            <div className="text-sky">
-              {rp(pending.reduce((a, i) => a + i.amount, 0))} ke {BANK}
-            </div>
+            {rp(total)} sudah ditransfer ke {BANK}
+            <div className="text-sky">Dikirim secara instan tiap tagihan lunas</div>
           </div>
         </button>
       </div>
@@ -310,7 +305,7 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
       />
       {err && <div className="mt-3 text-[13px] text-[#B42318]">{err}</div>}
       <p className="mt-[21px] text-[12px] leading-relaxed text-mist">
-        Nilai tagihan selalu dalam rupiah. Pembayar memilih stablecoin di halaman tagihan, beserta jaringannya. Anda menerima rupiah penuh ke {BANK} kurang dari 24 jam setelah lunas.
+        Nilai tagihan selalu dalam rupiah. Pembayar memilih stablecoin di halaman tagihan, beserta jaringannya. Anda menerima rupiah penuh ke {BANK} secara instan setelah lunas.
       </p>
       <button type="submit" className="mt-[21px] w-full bg-blue py-[15px] text-[16px] text-white hover:bg-blue-hi">
         Buat tagihan
@@ -352,7 +347,7 @@ function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number;
         <div className="mt-2 text-[14px] text-mist">{inv.desc}</div>
       </div>
 
-      {inv.status === "lunas" && <Paid inv={inv} now={now} />}
+      {inv.status === "lunas" && <Paid inv={inv} />}
 
       {inv.status === "terdeteksi" && inv.quote && (
         <div className="mt-[21px] border border-line bg-white p-[21px]" data-testid="merchant-progress">
@@ -421,9 +416,7 @@ function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number;
   );
 }
 
-function Paid({ inv, now }: { inv: Invoice; now: number }) {
-  const b = batchFor(inv.paidAt!);
-  const done = now >= b;
+function Paid({ inv }: { inv: Invoice }) {
   const q = inv.quote!;
   return (
     <div className="mt-[21px] border border-line bg-white">
@@ -461,16 +454,10 @@ function Paid({ inv, now }: { inv: Invoice; now: number }) {
       <div className="border-t border-line px-[21px] py-[13px]">
         <div className="flex items-start gap-3 text-[13px]">
           <Landmark className="mt-[2px] h-4 w-4 shrink-0 text-blue" />
-          {done ? (
-            <span>
-              Ditransfer ke rekening {BANK}, batch {clock(b)} WIB {dayLabel(b)}
-              <span className="block font-mono text-[11px] text-mist">{batchRef(b)}</span>
-            </span>
-          ) : (
-            <span>
-              {rp(inv.amount)} masuk batch transfer {clock(b)} WIB{!sameDay(b, now) && " besok"} ke {BANK}
-            </span>
-          )}
+          <span data-testid="merchant-transfer">
+            {rp(inv.amount)} {transferLine(inv.paidAt!).replace(/^D/, "d")}
+            <span className="block font-mono text-[11px] text-mist">{transferRef(inv)}</span>
+          </span>
         </div>
         <div className="mt-[10px] flex items-start gap-3 text-[13px]">
           <ShieldCheck className="mt-[2px] h-4 w-4 shrink-0" style={{ color: TOSCA_DEEP }} />
@@ -481,54 +468,32 @@ function Paid({ inv, now }: { inv: Invoice; now: number }) {
   );
 }
 
-function History({ state, now }: { state: State; now: number }) {
+function History({ state }: { state: State }) {
   const paid = state.invoices.filter((i) => i.status === "lunas" && i.paidAt);
   const groups = new Map<number, Invoice[]>();
   paid.forEach((i) => {
-    const b = batchFor(i.paidAt!);
-    groups.set(b, [...(groups.get(b) ?? []), i]);
+    const d = dayStart(i.paidAt!);
+    groups.set(d, [...(groups.get(d) ?? []), i]);
   });
-  const batches = [...groups.entries()].sort((a, b) => b[0] - a[0]);
-  const nb = nextBatch(now);
-  const upcoming = groups.get(nb) ?? [];
+  const days = [...groups.entries()].sort((a, b) => b[0] - a[0]);
   return (
     <div className="px-[21px] pb-[34px] pt-[21px]">
       <h1 className="text-[22px] font-medium tracking-[-0.02em]">Riwayat dan transfer</h1>
-      <p className="mt-1 text-[13px] text-mist">Batch transfer harian pukul 09.00 dan 15.00 WIB. Rupiah diterima kurang dari 24 jam setelah lunas.</p>
+      <p className="mt-1 text-[13px] text-mist" data-testid="instant-line">{INSTANT_LINE}</p>
 
-      <div className="mt-[21px] bg-ink p-[21px] text-white">
-        <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-sky">Transfer berikutnya</div>
-        <div className="mt-2 flex items-baseline justify-between">
-          <div className="font-mono text-[28px]">
-            {clock(nb)} <span className="text-[14px] text-sky">WIB {sameDay(nb, now) ? "hari ini" : "besok"}</span>
+      {days.map(([d, list]) => (
+        <Section key={d} title={longDay(d)} right={<span className="font-mono text-[12px]">{rp(list.reduce((a, i) => a + i.amount, 0))}</span>}>
+          <div className="flex items-center gap-2 px-[13px] py-[9px] text-[12px] text-[#0B7A70]" style={{ background: "#E3F6F3" }}>
+            <Check className="h-4 w-4" />
+            <span className="flex-1">Tiap tagihan ditransfer ke {BANK} saat lunas</span>
           </div>
-        </div>
-        <div className="mt-1 text-[13px] text-sky">
-          {upcoming.length} tagihan, {rp(upcoming.reduce((a, i) => a + i.amount, 0))} ke {BANK}
-        </div>
-      </div>
-
-      {batches.map(([b, list]) => {
-        const done = now >= b;
-        return (
-          <Section
-            key={b}
-            title={`Batch ${clock(b)} WIB, ${dayLabel(b)}`}
-            right={<span className="font-mono text-[12px]">{rp(list.reduce((a, i) => a + i.amount, 0))}</span>}
-          >
-            <div className={`flex items-center gap-2 px-[13px] py-[9px] text-[12px] ${done ? "text-[#0B7A70]" : "text-blue-hi"}`} style={{ background: done ? "#E3F6F3" : "#E6F3FA" }}>
-              {done ? <Check className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
-              <span className="flex-1">{done ? `Ditransfer ke rekening ${BANK}` : `Dijadwalkan ke rekening ${BANK}`}</span>
-              {done && <span className="font-mono text-[10px] text-mist">{batchRef(b)}</span>}
-            </div>
-            <div className="border border-t-0 border-line">
-              {list.map((i) => (
-                <InvoiceRow key={i.id} inv={i} transferred={done} />
-              ))}
-            </div>
-          </Section>
-        );
-      })}
+          <div className="border border-t-0 border-line">
+            {list.map((i) => (
+              <InvoiceRow key={i.id} inv={i} transferred />
+            ))}
+          </div>
+        </Section>
+      ))}
     </div>
   );
 }
@@ -549,8 +514,8 @@ type Step = "token" | "network" | "pay";
 type Tab = "address" | "exchange";
 const WALLET: Via = { method: "wallet" };
 const viaName = (v: Via) => (v.method === "pakd" ? v.exchange : "Wallet kripto");
-const COIN_NAME: Record<Coin, string> = { USDC: "USD Coin", IDRX: "Rupiah stablecoin" };
-const MARK: Record<string, string> = { USDC: "#2775CA", IDRX: "#0B7A70", Solana: "#7A3FE4", Base: "#0052FF" };
+const COIN_NAME: Record<Coin, string> = { USDT: "Tether USD", USDC: "USD Coin", IDRX: "Rupiah stablecoin" };
+const MARK: Record<string, string> = { USDT: "#B45309", USDC: "#2775CA", IDRX: "#9F1239", Solana: TOSCA_DEEP, Base: "#0052FF" };
 const BADGE_PAD = "pb-[66px] sm:pb-[13px]";
 
 function Mark({ name, size = 36 }: { name: string; size?: number }) {
@@ -921,13 +886,19 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
                   testid="pick-coin"
                   data={{ coin: c }}
                   onClick={() => {
-                    if (coin !== c) setNetwork("");
+                    const only = COINS[c].networks.length === 1 ? COINS[c].networks[0] : "";
+                    if (coin !== c || only) setNetwork(only);
                     setCoin(c);
                     setStep("network");
                   }}
                 />
               ))}
         </div>
+        {onNetwork && COINS[coin].networks.length === 1 && (
+          <p className="mt-[10px] text-[12px] leading-snug text-mist" data-testid="single-network">
+            {coin} hanya tersedia di jaringan {COINS[coin].networks[0]} untuk tagihan ini.
+          </p>
+        )}
         {onNetwork && <p className="mt-[10px] text-[12px] leading-snug text-mist">Kurs dikunci 5 menit setelah Anda menekan tombol di bawah.</p>}
       </>
     );
@@ -1440,7 +1411,7 @@ export default function Demo() {
 
   let body: React.ReactNode;
   if (screen === "baru") body = <NewInvoice onCreate={create} />;
-  else if (screen === "riwayat") body = <History state={state} now={now} />;
+  else if (screen === "riwayat") body = <History state={state} />;
   else if (payer)
     body = <PayerPage key={route} inv={payer.inv} local={payer.local} now={now} toast={setMsg} onPanel={() => setSheet(true)} onTop={toTop} />;
   else if (screen === "tagihan" && current) body = <InvoiceView inv={current} now={now} simulate={simulate} toast={setMsg} />;
@@ -1457,7 +1428,7 @@ export default function Demo() {
           <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[24px] w-auto" />
         </a>
         <h1 className="mt-[21px] text-[34px] leading-[1.05] tracking-[-0.03em]">App merchant ARUS</h1>
-        <p className="mt-[13px] text-[15px] leading-relaxed text-mist">Prototype alur tagihan: merchant menagih rupiah, tamu membayar stablecoin, rupiah masuk ke rekening merchant kurang dari 24 jam.</p>
+        <p className="mt-[13px] text-[15px] leading-relaxed text-mist">Prototype alur tagihan: merchant menagih rupiah, tamu membayar stablecoin, rupiah masuk ke rekening merchant secara instan.</p>
         <div className="mt-[21px] inline-block border border-[#E8C46A] bg-[#FFF8E6] px-3 py-2 text-[13px] text-[#8A5A00]">Simulasi, bukan transaksi nyata</div>
       </aside>
 
