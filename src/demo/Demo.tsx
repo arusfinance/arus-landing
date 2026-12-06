@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   Eye,
+  Info,
   House,
   Landmark,
   Plus,
@@ -28,7 +29,6 @@ import {
   CONFIRMATIONS,
   CONFIRM_MS,
   LINK_TTL_MS,
-  LOCK_MS,
   POLL_MS,
   SETTLE_MS,
   MAX_AMOUNT,
@@ -47,6 +47,10 @@ import {
   decodePay,
   driftRef,
   EXCHANGES,
+  type Exchange,
+  choiceLabel,
+  networkCount,
+  startRefs,
   SOON_EXCHANGES,
   paidFrom,
   type Via,
@@ -324,26 +328,6 @@ function TopBar({ title, back }: { title: string; back: string }) {
   );
 }
 
-function Countdown({ ms }: { ms: number }) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const pct = Math.max(0, Math.min(100, (ms / LOCK_MS) * 100));
-  return (
-    <div className="border border-line bg-white p-[13px]">
-      <div className="flex items-center justify-between text-[13px]">
-        <span className="flex items-center gap-2">
-          <Clock className="h-4 w-4 text-blue" /> Kurs terkunci
-        </span>
-        <span className="font-mono text-[18px]" data-testid="countdown">
-          {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
-        </span>
-      </div>
-      <div className="mt-2 h-[3px] bg-grid">
-        <div className="h-full bg-blue transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
-}
-
 function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number; simulate: (id: string) => void; toast: (m: string) => void }) {
   const s = statusOf(inv);
   const link = payLink(inv);
@@ -418,15 +402,15 @@ function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number;
                 <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "2.4s" }} /> Memantau pembayaran tagihan ini
               </div>
               <Row k="Anda menerima" v={rp(inv.amount)} />
-              <Row k="Token pilihan pembayar" v={COIN_LIST.join(", ")} />
-              <Row k="Jaringan pilihan pembayar" v={[...new Set(COIN_LIST.flatMap((c) => COINS[c].networks))].join(", ")} />
-              <Row k="Bayar dari" v={["Wallet", ...EXCHANGES].join(", ")} />
+              <Row k="Token yang bisa dipilih" v={COIN_LIST.join(", ")} />
+              <Row k="Jaringan yang bisa dipilih" v={[...new Set(COIN_LIST.flatMap((c) => COINS[c].networks))].join(", ")} />
+              <Row k="Bisa dibayar dari" v={["Wallet", ...EXCHANGES].join(", ")} />
             </div>
           </Section>
           <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
             Pembayar memilih token dan jaringan sendiri di halaman tagihan. Kurs dikunci 5 menit saat pembayar memilih. Risiko kurs selama terkunci ditanggung ARUS.
           </p>
-          <button onClick={() => simulate(inv.id)} className="mx-auto mt-[21px] block px-3 py-2 font-mono text-[11px] text-line hover:text-mist" data-testid="simulate">
+          <button onClick={() => simulate(inv.id)} className="mx-auto mt-[21px] flex min-h-11 items-center px-3 font-mono text-[11px] text-line hover:text-mist" data-testid="simulate">
             Simulasikan pembayaran
           </button>
         </>
@@ -470,7 +454,7 @@ function Paid({ inv, now }: { inv: Invoice; now: number }) {
             </span>
           }
         />
-        <Row k="Alamat tagihan" v={<span data-testid="merchant-address" data-address={addressOf(q)}>{short(addressOf(q))}</span>} />
+        <Row k="Alamat penerima ARUS" v={<span data-testid="merchant-address" data-address={addressOf(q)}>{short(addressOf(q))}</span>} />
       </div>
       <div className="border-t border-line px-[21px] py-[13px]">
         <div className="flex items-start gap-3 text-[13px]">
@@ -559,53 +543,106 @@ function useFastNow(on: boolean, now: number) {
 
 const EXPIRE = "arus-expire";
 type Phase = "checking" | "ready" | "locking" | "paying" | "error";
-type Step = "source" | "token" | "network" | "pay";
+type Step = "token" | "network" | "pay";
+type Tab = "address" | "exchange";
 const WALLET: Via = { method: "wallet" };
 const viaName = (v: Via) => (v.method === "pakd" ? v.exchange : "Wallet kripto");
 const COIN_NAME: Record<Coin, string> = { USDC: "USD Coin", IDRX: "Rupiah stablecoin" };
-const NET_NOTE: Record<string, string> = { Solana: "Alamat base58", Base: "Alamat 0x, jaringan EVM" };
+const MARK: Record<string, string> = { USDC: "#2775CA", IDRX: "#0B7A70", Solana: "#7A3FE4", Base: "#0052FF" };
+const BADGE_PAD = "pb-[66px] sm:pb-[13px]";
 
-function Steps({ step, pakd }: { step: Step; pakd?: boolean }) {
-  const order: Step[] = ["source", "token", "network", "pay"];
-  const at = order.indexOf(step);
+function Mark({ name, size = 36 }: { name: string; size?: number }) {
   return (
-    <div className="mt-[21px] grid grid-cols-4 gap-1" data-testid="payer-steps" data-step={step}>
-      {["Bayar dari", "Token", "Jaringan", pakd ? "Setujui" : "Bayar"].map((l, i) => (
-        <div key={l}>
-          <div className={`h-[3px] ${i <= at ? "bg-blue" : "bg-grid"}`} />
-          <div className={`mt-1 font-mono text-[10px] uppercase tracking-[0.06em] ${i === at ? "text-ink" : "text-mist"}`}>
-            {i + 1} {l}
-          </div>
-        </div>
+    <div className="flex shrink-0 items-center justify-center font-mono text-[11px] text-white" style={{ background: MARK[name] ?? "#0A2540", width: size, height: size }}>
+      {name.slice(0, 2).toUpperCase()}
+    </div>
+  );
+}
+
+function Dots({ at, expired }: { at: number; expired?: boolean }) {
+  return (
+    <div className="flex gap-[6px]" data-testid="payer-steps" data-step={at}>
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="h-[5px] w-[22px]" style={{ background: expired ? "#F1A9A0" : i < at ? "#1E5BD8" : i === at ? "#F2C94C" : "#E3E8EF" }} />
       ))}
     </div>
   );
 }
 
-function Choice({ onClick, disabled, title, sub, testid, data }: { onClick: () => void; disabled?: boolean; title: string; sub: string; testid: string; data: Record<string, string> }) {
+function ListRow({ onClick, disabled, title, name, sub, selected, chevron = true, testid, data }: { onClick: () => void; disabled?: boolean; title: string; name?: string; sub: string; selected?: boolean; chevron?: boolean; testid: string; data: Record<string, string> }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="flex min-h-[60px] w-full items-center gap-3 border-b border-line bg-white px-[13px] py-[10px] text-left last:border-b-0 hover:bg-paper disabled:opacity-60"
+      className={`flex min-h-[64px] w-full items-center gap-3 border-b border-line px-[13px] py-[10px] text-left last:border-b-0 disabled:opacity-50 ${selected ? "bg-sky/40" : "bg-white hover:bg-paper"}`}
       data-testid={testid}
+      data-selected={selected ? "1" : undefined}
       {...Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]))}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center bg-ink font-mono text-[11px] text-white">{title.slice(0, 2).toUpperCase()}</div>
+      <Mark name={title} />
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-medium">{title}</div>
+        <div className="text-[15px] font-medium">
+          {title} {name && <span className="text-[13px] font-normal text-mist">{name}</span>}
+        </div>
         <div className="text-[12px] text-mist">{sub}</div>
       </div>
-      <ChevronRight className="h-5 w-5 text-mist" />
+      {selected ? <Check className="h-5 w-5 text-blue" /> : chevron && !disabled && <ChevronRight className="h-5 w-5 text-mist" />}
     </button>
+  );
+}
+
+function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; disabled?: boolean }[]; value: T; onChange: (t: T) => void }) {
+  return (
+    <div className="mt-[13px] flex gap-[21px] border-b border-line" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={t.id === value}
+          disabled={t.disabled}
+          onClick={() => onChange(t.id)}
+          className={`-mb-px min-h-11 border-b-2 text-[15px] disabled:opacity-40 ${t.id === value ? "border-[#F2C94C] font-medium text-ink" : "border-transparent text-mist"}`}
+          data-testid={`tab-${t.id}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
 function CopyBtn({ text, done, toast, label, testid }: { text: string; done: string; toast: (m: string) => void; label: string; testid: string }) {
   return (
-    <button onClick={() => copyText(text, done, toast)} aria-label={label} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-blue" data-testid={testid}>
+    <button onClick={() => copyText(text, done, toast)} aria-label={label} className="-my-2 flex h-11 w-11 shrink-0 items-center justify-center text-blue" data-testid={testid}>
       <Copy className="h-4 w-4" />
     </button>
+  );
+}
+
+function ChoiceCard({ coin, network, amount, right, faded, onClick, disabled, testid }: { coin?: Coin | null; network?: string; amount?: string; right?: React.ReactNode; faded?: boolean; onClick?: () => void; disabled?: boolean; testid: string }) {
+  const inner = (
+    <>
+      <div className="relative h-11 w-11 shrink-0">
+        {coin ? <Mark name={coin} size={40} /> : <div className="h-10 w-10 bg-white/25" />}
+        {network ? (
+          <div className="absolute -bottom-[3px] -right-[3px] border-2 border-blue">
+            <Mark name={network} size={18} />
+          </div>
+        ) : null}
+      </div>
+      <div className="min-w-0 flex-1 text-left leading-tight">{amount ? <div className="font-mono text-[16px]">{amount}</div> : null}<div className="text-[14px]">{network ? <>di jaringan <b className="font-medium">{network}</b></> : coin ? "Pilih jaringan" : "Pilih token"}</div></div>
+      {right}
+    </>
+  );
+  const cls = `flex min-h-[60px] w-full items-center gap-3 px-[10px] py-[8px] text-white ${faded ? "opacity-50" : ""}`;
+  return onClick ? (
+    <button onClick={onClick} disabled={disabled} className={`${cls} bg-blue disabled:bg-blue/50 hover:bg-blue-hi`} data-testid={testid}>
+      {inner}
+    </button>
+  ) : (
+    <div className={`${cls} bg-blue`} data-testid={testid}>
+      {inner}
+    </div>
   );
 }
 
@@ -613,12 +650,15 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
   const key = inv ? relayKey(inv) : null;
   const [phase, setPhase] = useState<Phase>(key ? "checking" : "ready");
   const [paid, setPaid] = useState<PaidView | null>(null);
+  const [refs, setRefs] = useState(startRefs);
   const [coin, setCoin] = useState<Coin | null>(null);
-  const [picked, setPicked] = useState("");
+  const [network, setNetwork] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [step, setStep] = useState<Step>("source");
-  const [via, setVia] = useState<Via | null>(null);
-  const [approving, setApproving] = useState(false);
+  const [step, setStep] = useState<Step>("token");
+  const [tab, setTab] = useState<Tab>("address");
+  const [exchange, setExchange] = useState<Exchange | null>(null);
+  const [info, setInfo] = useState(false);
+  const [learn, setLearn] = useState(false);
   const last = useRef<() => void>(() => {});
   const fast = useFastNow(!!paid, now);
 
@@ -654,17 +694,18 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
     return () => window.removeEventListener(EXPIRE, on);
   }, []);
 
-  const lock = async (c: Coin, network: string) => {
+  const lock = async (c: Coin, n: string, ref = refs[c]) => {
     if (!key || !inv) return;
-    last.current = () => lock(c, network);
-    setPicked(network);
+    last.current = () => lock(c, n, ref);
     setPhase("locking");
     try {
-      const r = await relayLock(key, inv.amount, c, network, driftRef(c));
+      const r = await relayLock(key, inv.amount, c, n, ref);
       const q = r.status === 200 && toQuote(r.data, Date.now());
       if (q) {
+        setRefs((x) => ({ ...x, [c]: ref }));
         setQuote(q);
         setStep("pay");
+        setExchange(null);
         setPhase("ready");
         onTop();
       } else if (!takePaid(r)) setPhase("error");
@@ -673,16 +714,15 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
     }
   };
 
-  const pay = async () => {
+  const pay = async (via: Via) => {
     if (!key || !quote) return;
-    last.current = pay;
+    last.current = () => pay(via);
     unlockSound();
     setPhase("paying");
     try {
-      const r = await relayPay(key, fakeHash(quote.network), via ?? WALLET);
+      const r = await relayPay(key, fakeHash(quote.network), via);
       if (takePaid(r)) return;
       if (r.status === 410) {
-        setApproving(false);
         setQuote({ ...quote, lockUntil: Date.now() });
         setPhase("ready");
         toast("Kurs kedaluwarsa. Hitung ulang kurs dulu.");
@@ -692,17 +732,13 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
     }
   };
 
-  const change = () => {
-    setQuote(null);
-    setCoin(null);
-    setApproving(false);
-    setStep("token");
-  };
-
-  const changeSource = () => {
-    change();
-    setVia(null);
-    setStep("source");
+  const back = () => {
+    if (step === "pay") {
+      setQuote(null);
+      setInfo(false);
+      setStep("network");
+    } else if (step === "network") setStep("token");
+    else go(`tagihan/${inv?.id}`);
   };
 
   const head = (
@@ -714,7 +750,16 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
       ) : (
         <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[16px] w-auto" />
       )}
-      <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-mist">Checkout pembayar</div>
+      {inv ? (
+        <div className="text-right text-[12px] leading-tight">
+          <div className="font-medium" data-testid="payer-merchant">
+            {MERCHANT.name}
+          </div>
+          <div className="font-mono text-[10px] text-mist">{inv.id}</div>
+        </div>
+      ) : (
+        <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-mist">Checkout pembayar</div>
+      )}
     </header>
   );
   if (!inv)
@@ -741,52 +786,85 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
     />
   );
 
+  const price = (
+    <div className="flex items-baseline justify-between gap-3 pb-[8px] text-[13px]">
+      <span className="min-w-0 truncate text-mist" data-testid="payer-desc">
+        {inv.desc}
+      </span>
+      <span className="font-mono" data-testid="payer-amount">
+        {rp(inv.amount)}
+      </span>
+    </div>
+  );
+
+  const topNav = (at: number, canBack: boolean, expired?: boolean) => (
+    <div className="flex h-11 items-center">
+      <div className="w-11">
+        {canBack && (
+          <button onClick={back} aria-label="Kembali" className="-ml-3 flex h-11 w-11 items-center justify-center" data-testid="payer-back">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+      <div className="flex flex-1 justify-center">
+        <Dots at={at} expired={expired} />
+      </div>
+      <div className="w-11" />
+    </div>
+  );
+
   let content: React.ReactNode;
+  let footer: React.ReactNode = null;
+  let modal: React.ReactNode = null;
   if (paid) {
     const st = stageAt(paid.start, fast);
     const q = paid.quote;
-    content =
-      st.status === "lunas" ? (
-        <div className="mt-[21px] border border-line bg-white" data-testid="payer-paid">
-          <div className="flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center text-white" style={{ background: TOSCA_DEEP }}>
-              <Check className="h-6 w-6" />
+    content = (
+      <>
+        {topNav(3, false)}
+        {st.status === "lunas" ? (
+          <div className="mt-[13px] border border-line bg-white" data-testid="payer-paid">
+            <div className="flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center text-white" style={{ background: TOSCA_DEEP }}>
+                <Check className="h-6 w-6" />
+              </div>
+              <div>
+                <div className="text-[18px] font-medium" style={{ color: TOSCA_DEEP }}>
+                  Lunas
+                </div>
+                <div className="text-[13px] text-mist">
+                  {crypto(q)} diterima, {clock(paid.start + SETTLE_MS)} WIB
+                </div>
+              </div>
             </div>
-            <div>
-              <div className="text-[18px] font-medium" style={{ color: TOSCA_DEEP }}>
-                Lunas
-              </div>
-              <div className="text-[13px] text-mist">
-                {crypto(q)} diterima, {clock(paid.start + SETTLE_MS)} WIB
-              </div>
+            <div className="px-[21px] py-[8px]">
+              <Row k="Nominal" v={<span data-testid="payer-paid-amount">{rp(inv.amount)}</span>} />
+              <Row k="Dibayar" v={<span data-testid="payer-paid-crypto">{crypto(q)}</span>} />
+              <Row k="Jaringan" v={q.network} />
+              <Row k="Asal dana" v={<span data-testid="payer-via">{viaName(paid.via)}</span>} />
+              <Row k="Alamat tujuan" v={short(addressOf(q))} />
+              {hashRow(paid.hash)}
             </div>
           </div>
-          <div className="px-[21px] py-[8px]">
-            <Row k="Nominal" v={<span data-testid="payer-paid-amount">{rp(inv.amount)}</span>} />
-            <Row k="Dibayar" v={<span data-testid="payer-paid-crypto">{crypto(q)}</span>} />
-            <Row k="Jaringan" v={q.network} />
-            <Row k="Asal dana" v={<span data-testid="payer-via">{viaName(paid.via)}</span>} />
-            <Row k="Alamat tujuan" v={short(addressOf(q))} />
+        ) : (
+          <div className="mt-[13px] border border-line bg-white p-[21px]" data-testid="payer-progress">
+            <div className="flex items-center gap-2 text-[15px] font-medium">
+              <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Transaksi terdeteksi on-chain
+            </div>
+            <div className="mt-[13px] flex gap-1">
+              {Array.from({ length: CONFIRMATIONS }, (_, k) => (
+                <div key={k} className={`h-[6px] flex-1 ${k < st.confirmations ? "bg-blue" : "bg-grid"}`} />
+              ))}
+            </div>
+            <div className="mt-2 font-mono text-[12px] text-mist">
+              Konfirmasi {st.confirmations}/{CONFIRMATIONS}
+            </div>
+            <Row k="Dikirim" v={crypto(q)} />
             {hashRow(paid.hash)}
           </div>
-        </div>
-      ) : (
-        <div className="mt-[21px] border border-line bg-white p-[21px]" data-testid="payer-progress">
-          <div className="flex items-center gap-2 text-[15px] font-medium">
-            <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Transaksi terdeteksi on-chain
-          </div>
-          <div className="mt-[13px] flex gap-1">
-            {Array.from({ length: CONFIRMATIONS }, (_, k) => (
-              <div key={k} className={`h-[6px] flex-1 ${k < st.confirmations ? "bg-blue" : "bg-grid"}`} />
-            ))}
-          </div>
-          <div className="mt-2 font-mono text-[12px] text-mist">
-            Konfirmasi {st.confirmations}/{CONFIRMATIONS}
-          </div>
-          <Row k="Dikirim" v={crypto(q)} />
-          {hashRow(paid.hash)}
-        </div>
-      );
+        )}
+      </>
+    );
   } else if (phase === "checking") {
     content = (
       <div className="mt-[21px] flex items-center gap-2 text-[14px] text-mist" data-testid="payer-checking">
@@ -805,334 +883,320 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
         </button>
       </div>
     );
-  } else if (step === "source" || !via) {
-    const pick = (v: Via) => {
-      setVia(v);
-      setStep("token");
-    };
+  } else if (step !== "pay" || !quote) {
+    const onNetwork = step === "network" && !!coin;
+    const est = coin ? baseCents(inv.amount, coin, refs[coin]) : 0;
     content = (
       <>
-        <Steps step="source" />
-        <h2 className="mt-[21px] text-[17px] font-medium">Bayar dari</h2>
-        <p className="mt-1 text-[13px] leading-snug text-mist">Pilih asal stablecoin yang Anda pakai untuk membayar.</p>
-        <div className="mt-[13px] border border-line">
-          <Choice title="Wallet kripto" sub="Wallet milik Anda sendiri" testid="pick-source" data={{ source: "wallet" }} onClick={() => pick(WALLET)} />
-        </div>
-        <div className="mt-[21px] font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Akun exchange</div>
+        {topNav(onNetwork ? 1 : 0, onNetwork || local)}
+        <h2 className="mt-[8px] text-[19px] font-medium">{onNetwork ? "Pilih jaringan" : "Pilih token"}</h2>
+        <p className="mt-1 text-[13px] leading-snug text-mist">Pembayaran butuh dua pilihan: token kripto dan jaringan yang membawanya. Kirim token hanya di jaringan yang Anda pilih.</p>
+        <Tabs
+          tabs={[
+            { id: "token", label: "Token" },
+            { id: "network", label: "Jaringan", disabled: !coin },
+          ]}
+          value={onNetwork ? "network" : "token"}
+          onChange={(t) => setStep(t === "network" ? "network" : "token")}
+        />
         <div className="mt-2 border border-line">
-          {EXCHANGES.map((e) => (
-            <Choice key={e} title={e} sub="Saldo stablecoin di akun Anda" testid="pick-source" data={{ source: e }} onClick={() => pick({ method: "pakd", exchange: e })} />
-          ))}
-          {SOON_EXCHANGES.map((e) => (
-            <Choice key={e} title={e} sub="Segera tersedia" testid="pick-source-soon" data={{ source: e }} disabled onClick={() => {}} />
-          ))}
-        </div>
-        <p className="mt-[13px] text-[12px] leading-snug text-mist" data-testid="pakd-help">
-          Pembayar dari akun exchange sudah diverifikasi (KYC) oleh exchange. Dana tetap dikirim on-chain ke alamat ARUS, sehingga tercatat dan dapat ditelusuri.
-        </p>
-      </>
-    );
-  } else if (step === "token" || !coin) {
-    content = (
-      <>
-        <Steps step="token" pakd={via.method === "pakd"} />
-        <button onClick={changeSource} className="-ml-3 mt-[13px] flex min-h-11 items-center gap-1 pl-2 pr-3 text-[13px] text-blue" data-testid="payer-change-source">
-          <ChevronLeft className="h-5 w-5" /> Ganti asal dana ({viaName(via)})
-        </button>
-        <h2 className="mt-1 text-[17px] font-medium">Pilih token</h2>
-        <p className="mt-1 text-[13px] leading-snug text-mist">Dua langkah: token yang Anda kirim, lalu jaringan yang membawanya. Kirim token hanya di jaringan yang Anda pilih.</p>
-        <div className="mt-[13px] border border-line">
-          {COIN_LIST.map((c) => (
-            <Choice
-              key={c}
-              title={c}
-              sub={`${COIN_NAME[c]}, ${COINS[c].networks.length} jaringan`}
-              testid="pick-coin"
-              data={{ coin: c }}
-              onClick={() => {
-                setCoin(c);
-                setStep("network");
-              }}
-            />
-          ))}
-        </div>
-      </>
-    );
-  } else if (step === "network" || !quote) {
-    content = (
-      <>
-        <Steps step="network" pakd={via.method === "pakd"} />
-        <button onClick={change} className="-ml-3 mt-[13px] flex min-h-11 items-center gap-1 pl-2 pr-3 text-[13px] text-blue" data-testid="payer-change-token">
-          <ChevronLeft className="h-5 w-5" /> Ganti token ({coin})
-        </button>
-        <h2 className="mt-1 text-[17px] font-medium">Pilih jaringan untuk {coin}</h2>
-        <p className="mt-1 text-[13px] leading-snug text-mist">Kurs dikunci 5 menit setelah Anda memilih jaringan.</p>
-        <div className="mt-[13px] border border-line">
-          {COINS[coin].networks.map((n) => (
-            <Choice
-              key={n}
-              title={n}
-              sub={phase === "locking" && picked === n ? "Mengunci kurs..." : via.method === "pakd" ? `Penarikan dari ${via.exchange} lewat ${n}` : `${NET_NOTE[n] ?? n}. Biaya jaringan dari wallet Anda`}
-              testid="pick-network"
-              data={{ network: n }}
-              disabled={phase === "locking"}
-              onClick={() => lock(coin, n)}
-            />
-          ))}
-        </div>
-      </>
-    );
-  } else if (via.method === "pakd") {
-    const q = quote;
-    const ex = via.exchange;
-    const address = addressOf(q);
-    const expired = now >= q.lockUntil;
-    const expiredBox = (
-      <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
-        <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
-        Jumlah ini tidak berlaku lagi. Hitung ulang kurs untuk mendapat jumlah baru.
-        <button
-          onClick={() => lock(q.coin, q.network)}
-          disabled={phase === "locking"}
-          className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white disabled:opacity-60"
-          data-testid="payer-recalc"
-        >
-          <RefreshCw className="h-4 w-4" /> {phase === "locking" ? "Menghitung..." : "Hitung ulang kurs"}
-        </button>
-      </div>
-    );
-    content =
-      approving && !expired ? (
-        <>
-          <Steps step="pay" pakd />
-          <div className="mt-[21px] border-2 border-dashed border-mist bg-white" data-testid="pakd-approval" data-exchange={ex}>
-            <div className="bg-grid px-[13px] py-[10px] font-mono text-[11px] uppercase tracking-[0.08em] text-ink" data-testid="pakd-sim-title">
-              Simulasi persetujuan di {ex}
-            </div>
-            <div className="flex gap-2 border-y border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[12px] leading-snug text-[#6B4A00]" data-testid="pakd-sim-banner">
-              <TriangleAlert className="mt-[1px] h-4 w-4 shrink-0 text-[#8A5A00]" />
-              <span>
-                Ini bukan situs {ex}. Pada layanan nyata, Anda menyetujui di aplikasi atau situs resmi {ex} dengan login {ex} sendiri. ARUS tidak pernah menerima kredensial akun exchange Anda.
-              </span>
-            </div>
-            <div className="p-[21px]">
-              <h2 className="text-[17px] font-medium">Setujui penarikan</h2>
-              <p className="mt-2 text-[14px] leading-relaxed" data-testid="pakd-statement">
-                Anda menyetujui penarikan <b className="font-mono font-medium">{tokenAmount(q.cents)} {q.coin}</b> jaringan <b className="font-medium">{q.network}</b> ke alamat ARUS{" "}
-                <span className="font-mono">{short(address)}</span> untuk tagihan <b className="font-mono font-medium">{inv.id}</b>.
-              </p>
-              <div className="mt-[13px] border-t border-line">
-                <Row k="Diterima ARUS" v={crypto(q)} />
-                <Row k={`Biaya penarikan ${ex}`} v={<span data-testid="pakd-fee">Ditanggung Anda</span>} mono={false} />
-              </div>
-              <p className="mt-1 text-[12px] leading-snug text-mist">Biaya penarikan dipotong dari saldo {ex} Anda, di luar jumlah di atas, sehingga yang tiba di alamat ARUS tepat {crypto(q)}.</p>
-              <button onClick={pay} disabled={phase !== "ready"} className="mt-[21px] flex min-h-11 w-full items-center justify-center bg-ink py-[13px] text-[16px] text-white disabled:opacity-60" data-testid="pakd-approve">
-                {phase === "paying" ? "Memproses..." : "Setujui"}
-              </button>
-              <button onClick={() => setApproving(false)} disabled={phase === "paying"} className="mt-2 flex min-h-11 w-full items-center justify-center border border-line bg-white text-[15px] text-ink disabled:opacity-60" data-testid="pakd-cancel">
-                Batal
-              </button>
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-          <Steps step="pay" pakd />
-          <h2 className="mt-[21px] text-[17px] font-medium" data-testid="pakd-title">
-            Lanjut ke {ex}
-          </h2>
-          <p className="mt-1 text-[13px] leading-snug text-mist">Permintaan ini dibawa ke {ex}. Anda menyetujuinya di sana.</p>
-          <div className="mt-[13px] border border-line bg-white px-[13px] py-[6px]" data-testid="pakd-summary">
-            <Row k="Exchange" v={<span data-testid="pakd-exchange">{ex}</span>} mono={false} />
-            <Row k="Token" v={<span data-testid="payer-coin">{q.coin}</span>} />
-            <Row k="Jaringan" v={<span data-testid="payer-network">{q.network}</span>} />
-            <Row
-              k="Jumlah diterima ARUS"
-              v={
-                <span className={expired ? "text-mist line-through" : ""} data-testid="payer-crypto" data-cents={q.cents}>
-                  {crypto(q)}
-                </span>
-              }
-            />
-            <Row k="Alamat ARUS" v={<span data-testid="pakd-address" data-address={address}>{short(address)}</span>} />
-            <Row k="No. tagihan" v={<span data-testid="pakd-invoice">{inv.id}</span>} />
-          </div>
-          <p className="mt-2 text-[12px] leading-snug text-mist">Biaya penarikan {ex} ditanggung Anda, di luar jumlah ini.</p>
-          <div className="mt-[13px]">
-            {expired ? (
-              expiredBox
-            ) : (
-              <>
-                <Countdown ms={q.lockUntil - now} />
-                <button
+          {onNetwork
+            ? COINS[coin].networks.map((n) => (
+                <ListRow key={n} title={n} sub={`Biaya proses 0 ${coin}`} selected={network === n} testid="pick-network" data={{ network: n }} disabled={phase === "locking"} onClick={() => setNetwork(n)} />
+              ))
+            : COIN_LIST.map((c) => (
+                <ListRow
+                  key={c}
+                  title={c}
+                  name={COIN_NAME[c]}
+                  sub={networkCount(c)}
+                  selected={coin === c}
+                  chevron
+                  testid="pick-coin"
+                  data={{ coin: c }}
                   onClick={() => {
-                    setApproving(true);
-                    onTop();
+                    if (coin !== c) setNetwork("");
+                    setCoin(c);
+                    setStep("network");
                   }}
-                  disabled={phase !== "ready"}
-                  className="mt-[13px] flex w-full items-center justify-center gap-2 bg-blue py-[15px] text-[16px] text-white hover:bg-blue-hi disabled:opacity-60"
-                  data-testid="pakd-continue"
-                >
-                  Lanjut ke {ex} <ChevronRight className="h-5 w-5" />
-                </button>
-              </>
-            )}
-            <button onClick={change} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 border border-line bg-white text-[14px] text-blue" data-testid="payer-change">
-              <ChevronLeft className="h-4 w-4" /> Ganti token/jaringan
-            </button>
-          </div>
-          {!expired && (
-            <details className="group mt-[13px] border border-line bg-white" data-testid="pakd-manual">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-[13px] text-[13px] text-blue [&::-webkit-details-marker]:hidden">
-                Belum terintegrasi? Tarik manual
-                <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
-              </summary>
-              <div className="border-t border-line px-[13px] pb-[6px] pt-[10px]">
-                <p className="text-[12px] leading-snug text-mist">
-                  Buka akun {ex} Anda sendiri, lalu buat penarikan {q.coin} jaringan {q.network} ke alamat ini dengan jumlah persis. Biaya penarikan ditanggung Anda, jadi pastikan yang diterima tepat jumlah ini.
-                </p>
-                <div className="mt-[10px] text-[12px] text-mist">Jumlah diterima</div>
-                <div className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 font-mono text-[18px]" data-testid="manual-amount">
-                    {crypto(q)}
-                  </span>
-                  <CopyBtn text={(q.cents / 100).toFixed(2)} done="Jumlah disalin" toast={toast} label="Salin jumlah" testid="manual-copy-amount" />
-                </div>
-                <div className="mt-[6px] text-[12px] text-mist">Alamat ARUS ({q.network})</div>
-                <div className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="manual-address">
-                    {address}
-                  </span>
-                  <CopyBtn text={address} done="Alamat disalin" toast={toast} label="Salin alamat" testid="manual-copy-address" />
-                </div>
-              </div>
-            </details>
-          )}
-          <p className="mt-[13px] text-[11px] leading-relaxed text-mist">ARUS tidak pernah meminta username, kata sandi, atau kode OTP akun exchange Anda.</p>
-        </>
-      );
+                />
+              ))}
+        </div>
+        {onNetwork && <p className="mt-[10px] text-[12px] leading-snug text-mist">Kurs dikunci 5 menit setelah Anda menekan tombol di bawah.</p>}
+      </>
+    );
+    const ready = onNetwork && !!network;
+    footer = (
+      <>
+        {price}
+        <ChoiceCard
+          coin={coin}
+          network={onNetwork ? network : undefined}
+          amount={coin ? `${tokenAmount(est)} ${coin}` : undefined}
+          onClick={() => coin && network && lock(coin, network)}
+          disabled={!ready || phase === "locking"}
+          right={ready && (phase === "locking" ? <RefreshCw className="h-5 w-5 animate-spin" /> : <ChevronRight className="h-6 w-6" />)}
+          testid="pay-choice"
+        />
+        <div className="mt-[6px] text-center text-[11px] text-mist" data-testid="pay-choice-label">
+          {ready ? (phase === "locking" ? "Mengunci kurs..." : choiceLabel(est, coin!, network)) : "Pilih token, lalu jaringan"}
+        </div>
+      </>
+    );
   } else {
     const q = quote;
     const address = addressOf(q);
     const expired = now >= q.lockUntil;
     const full = baseCents(inv.amount, q.coin, q.ref);
-    content = (
-      <>
-        <Steps step="pay" />
-        <h2 className="mt-[21px] text-[17px] font-medium">Pembayaran</h2>
-        <div className="mt-[10px] flex gap-2 border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-warning">
-          <TriangleAlert className="mt-[1px] h-4 w-4 shrink-0 text-[#8A5A00]" />
-          <span>
-            Kirim hanya <b>{q.coin}</b> di jaringan <b>{q.network}</b>. Token atau jaringan yang salah bisa membuat dana hilang.
-          </span>
+    const s = Math.max(0, Math.ceil((q.lockUntil - now) / 1000));
+    const amountRow = (
+      <span className={`font-mono text-[16px] ${expired ? "text-mist line-through" : ""}`} data-testid="payer-crypto" data-cents={q.cents}>
+        {tokenAmount(q.cents)}
+      </span>
+    );
+    let panel: React.ReactNode;
+    if (expired) {
+      panel = (
+        <div className="mt-[13px] border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
+          Belum ada pembayaran dan kurs untuk jumlah ini sudah habis. Jangan kirim {amountRow} {q.coin}, jumlah ini tidak lagi dicocokkan ke tagihan Anda. Hitung ulang kurs untuk mendapat jumlah baru.
         </div>
-
-        <div className="mt-[13px] border border-line bg-white px-[13px] pb-[6px] pt-[13px]">
-          <div className="text-[12px] text-mist">Kirim tepat</div>
-          <div className="mt-1 flex items-center gap-1">
-            <div className={`min-w-0 flex-1 font-mono text-[28px] leading-none ${expired ? "text-mist line-through" : ""}`} data-testid="payer-crypto" data-cents={q.cents}>
-              {crypto(q)}
-            </div>
-            <CopyBtn text={(q.cents / 100).toFixed(2)} done="Jumlah disalin" toast={toast} label="Salin jumlah" testid="copy-amount" />
+      );
+    } else if (tab === "address") {
+      panel = (
+        <div data-testid="payer-manual">
+          <div className="mt-[10px] grid grid-cols-[auto_1fr] items-center gap-x-[13px] gap-y-[2px] text-[13px]">
+            <span className="text-right text-mist">Jumlah</span>
+            <span className="flex items-center gap-1">
+              {amountRow}
+              <CopyBtn text={(q.cents / 100).toFixed(2)} done="Jumlah disalin" toast={toast} label="Salin jumlah" testid="copy-amount" />
+            </span>
+            <span className="text-right text-mist">Token</span>
+            <span data-testid="payer-coin">{q.coin}</span>
+            <span className="text-right text-mist">Jaringan</span>
+            <span data-testid="payer-network">{q.network}</span>
+            <span className="text-right text-mist">Penerima</span>
+            <span>{MERCHANT.name}, lewat ARUS</span>
           </div>
-          <div className="mt-2 border-t border-line">
-            <Row k="Token" v={<span data-testid="payer-coin">{q.coin}</span>} />
-            <Row k="Jaringan" v={<span data-testid="payer-network">{q.network}</span>} />
-          </div>
-          <div className="border-t border-line pb-[7px] pt-[13px]">
-            <div className={`mx-auto aspect-square w-[180px] border border-line bg-white p-1 ${expired ? "opacity-25" : ""}`} data-testid="payer-qr">
+          <div className="mt-[13px] flex gap-[13px]">
+            <div className="aspect-square w-[124px] shrink-0 border border-line bg-white p-1" data-testid="payer-qr">
               <Qr text={address} label="QR alamat wallet" />
             </div>
-            <div className="mt-[13px] text-[13px] text-mist">Kirim ke alamat ini ({q.network})</div>
-            <div className="mt-1 flex items-center gap-1">
-              <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="payer-address">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between text-[12px] text-blue">
+                Kirim ke alamat ini
+                <CopyBtn text={address} done="Alamat disalin" toast={toast} label="Salin alamat" testid="copy-address" />
+              </div>
+              <div className="break-all font-mono text-[12px] leading-snug" data-testid="payer-address">
                 {address}
-              </span>
-              <CopyBtn text={address} done="Alamat disalin" toast={toast} label="Salin alamat" testid="copy-address" />
+              </div>
+              <div className="mt-[6px] bg-sky/50 px-2 py-1 text-[11px] leading-snug text-blue-hi" data-testid="payer-shared-note">
+                Alamat bersama. Jumlah persis jadi penanda tagihan Anda, jangan dibulatkan.
+              </div>
             </div>
-            <p className="mt-2 text-[12px] leading-snug text-mist">Alamat ini melayani beberapa tagihan. Jumlah persis di atas menjadi penanda tagihan Anda, jadi kirim tanpa dibulatkan.</p>
           </div>
         </div>
-
-        <div className="mt-[13px] border border-[#F1C4C0] bg-[#FEF3F2] p-[13px] text-[12px] leading-snug text-[#7A271A]" data-testid="wrong-network">
-          Jangan kirim lewat jaringan selain {q.network}. Dana yang dikirim lewat jaringan lain tidak terpantau di tagihan ini dan bisa hilang.
-        </div>
-
-        <div className="mt-[13px]">
-          {expired ? (
-            <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
-              <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
-              Jangan kirim dengan jumlah ini. Hitung ulang kurs untuk mendapat jumlah baru.
-              <button
-                onClick={() => lock(q.coin, q.network)}
-                disabled={phase === "locking"}
-                className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white disabled:opacity-60"
-                data-testid="payer-recalc"
-              >
-                <RefreshCw className="h-4 w-4" /> {phase === "locking" ? "Menghitung..." : "Hitung ulang kurs"}
+      );
+    } else if (!exchange) {
+      panel = (
+        <>
+          <div className="mt-[10px] border border-line">
+            {EXCHANGES.map((e) => (
+              <ListRow key={e} title={e} sub="Saldo stablecoin di akun Anda" testid="pick-exchange" data={{ exchange: e }} onClick={() => setExchange(e)} />
+            ))}
+            {SOON_EXCHANGES.map((e) => (
+              <ListRow key={e} title={e} sub="Segera tersedia" chevron={false} testid="pick-exchange-soon" data={{ exchange: e }} disabled onClick={() => {}} />
+            ))}
+          </div>
+          <p className="mt-[10px] text-[12px] leading-snug text-mist" data-testid="pakd-help">
+            Pembayar dari akun exchange sudah diverifikasi (KYC) oleh exchange. Dana tetap dikirim on-chain ke alamat ARUS, sehingga tercatat dan dapat ditelusuri.
+          </p>
+        </>
+      );
+    } else {
+      const ex = exchange;
+      panel = (
+        <>
+          <div className="mt-[10px] border-2 border-dashed border-mist bg-white" data-testid="pakd-approval" data-exchange={ex}>
+            <div className="bg-grid px-[13px] py-[8px] font-mono text-[11px] uppercase tracking-[0.08em] text-ink" data-testid="pakd-sim-title">
+              Simulasi persetujuan di {ex}
+            </div>
+            <div className="flex gap-2 border-y border-[#E8C46A] bg-[#FFF8E6] p-[10px] text-[12px] leading-snug text-[#6B4A00]" data-testid="pakd-sim-banner">
+              <TriangleAlert className="mt-[1px] h-4 w-4 shrink-0 text-[#8A5A00]" />
+              <span>
+                Ini bukan situs {ex}. Pada layanan nyata, Anda menyetujui di aplikasi atau situs resmi {ex} dengan login {ex} sendiri. ARUS tidak pernah menerima kredensial akun exchange Anda.
+              </span>
+            </div>
+            <div className="p-[13px]">
+              <p className="text-[14px] leading-relaxed" data-testid="pakd-statement">
+                Setujui penarikan <b className="font-mono font-medium">{crypto(q)}</b> jaringan <b className="font-medium">{q.network}</b> ke alamat ARUS <span className="font-mono">{short(address)}</span> untuk tagihan{" "}
+                <b className="font-mono font-medium">{inv.id}</b>.
+              </p>
+              <Row k={`Biaya penarikan ${ex}`} v={<span data-testid="pakd-fee">Ditanggung Anda, di luar jumlah ini</span>} mono={false} />
+              <button onClick={() => pay({ method: "pakd", exchange: ex })} disabled={phase !== "ready"} className="mt-[10px] flex min-h-11 w-full items-center justify-center bg-ink py-[12px] text-[16px] text-white disabled:opacity-60" data-testid="pakd-approve">
+                {phase === "paying" ? "Memproses..." : "Setujui"}
+              </button>
+              <button onClick={() => setExchange(null)} disabled={phase === "paying"} className="mt-2 flex min-h-11 w-full items-center justify-center border border-line bg-white text-[15px] text-ink disabled:opacity-60" data-testid="pakd-cancel">
+                Batal
               </button>
             </div>
-          ) : (
-            <>
-              <Countdown ms={q.lockUntil - now} />
-              <PayButton onClick={pay} disabled={phase !== "ready"}>
-                {phase === "paying" ? "Mengirim..." : "Bayar dengan wallet (simulasi)"}
-              </PayButton>
-            </>
-          )}
-          <button onClick={change} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 border border-line bg-white text-[14px] text-blue" data-testid="payer-change">
-            <ChevronLeft className="h-4 w-4" /> Ganti token/jaringan
-          </button>
-        </div>
-
-        <Section title="Rincian kurs terkunci">
-          <div className="border border-line bg-white px-[13px] py-[6px]" data-testid="payer-breakdown">
+          </div>
+          <details className="group mt-[13px] border border-line bg-white" data-testid="pakd-manual">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-[13px] text-[13px] text-blue [&::-webkit-details-marker]:hidden">
+              Belum bisa menyetujui di {ex}? Tarik manual
+              <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="border-t border-line px-[13px] pb-[6px] pt-[10px]">
+              <p className="text-[12px] leading-snug text-mist">
+                Buka akun {ex} Anda sendiri, lalu buat penarikan {q.coin} jaringan {q.network} ke alamat ini dengan jumlah persis. Biaya penarikan ditanggung Anda, jadi pastikan yang diterima tepat jumlah ini.
+              </p>
+              <div className="mt-[10px] text-[12px] text-mist">Jumlah diterima</div>
+              <div className="flex items-center gap-1">
+                <span className="min-w-0 flex-1 font-mono text-[18px]" data-testid="manual-amount">
+                  {crypto(q)}
+                </span>
+                <CopyBtn text={(q.cents / 100).toFixed(2)} done="Jumlah disalin" toast={toast} label="Salin jumlah" testid="manual-copy-amount" />
+              </div>
+              <div className="mt-[6px] text-[12px] text-mist">Alamat ARUS ({q.network})</div>
+              <div className="flex items-center gap-1">
+                <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="manual-address">
+                  {address}
+                </span>
+                <CopyBtn text={address} done="Alamat disalin" toast={toast} label="Salin alamat" testid="manual-copy-address" />
+              </div>
+            </div>
+          </details>
+          <p className="mt-[10px] text-[11px] leading-relaxed text-mist">ARUS tidak pernah meminta username, kata sandi, atau kode OTP akun exchange Anda.</p>
+        </>
+      );
+    }
+    content = (
+      <>
+        {topNav(2, !expired, expired)}
+        <h2 className="mt-[8px] text-[19px] font-medium">{expired ? "Kurs kedaluwarsa" : "Pembayaran"}</h2>
+        {!expired && (
+          <div className="mt-[8px] flex gap-2 bg-sky/50 p-[10px] text-[12px] leading-snug text-blue-hi" data-testid="payer-warning">
+            <TriangleAlert className="mt-[1px] h-4 w-4 shrink-0" />
+            <span>
+              Kirim hanya <b>{q.coin}</b> di jaringan <b>{q.network}</b>. Token atau jaringan yang salah bisa membuat dana hilang, periksa sebelum membayar.{" "}
+              <button onClick={() => setLearn(true)} className="-my-[14px] py-[14px] underline" data-testid="learn-more">
+                Pelajari
+              </button>
+            </span>
+          </div>
+        )}
+        {!expired && (
+          <Tabs
+            tabs={[
+              { id: "address", label: "Kirim ke alamat" },
+              { id: "exchange", label: "Bayar dari exchange" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        )}
+        {panel}
+      </>
+    );
+    footer = (
+      <>
+        {info && (
+          <div className="pb-[6px]" data-testid="payer-breakdown">
             <Row k={`Harga Indodax per ${q.coin}`} v={rpRate(q.ref)} />
             <Row k="Spread ARUS" v={`${COINS[q.coin].spread * 100}%`} />
             <Row k="Kurs untuk pembayar" v={rpRate(payerRate(q.coin, q.ref))} />
-            <Row k="Nominal tagihan" v={rp(inv.amount)} />
             <Row k="Hasil konversi" v={`${tokenAmount(full)} ${q.coin}`} />
             {full !== q.cents && <Row k="Penyesuaian jumlah unik" v={<span data-testid="payer-unique">-{tokenAmount(full - q.cents)} {q.coin}</span>} />}
-            <Row k="Total dikirim" v={crypto(q)} />
+            <Row k="Total dikirim" v={<b className="font-medium">{crypto(q)}</b>} />
+            <p className="text-[11px] leading-snug text-mist">Merchant menerima {rp(inv.amount)} penuh. Risiko kurs selama terkunci dan selisih jumlah unik ditanggung ARUS.</p>
           </div>
-        </Section>
-        <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
-          Kirim dari wallet kripto Anda. Merchant menerima {rp(inv.amount)} penuh. Risiko kurs selama terkunci dan selisih jumlah unik ditanggung ARUS.
-        </p>
+        )}
+        {price}
+        <ChoiceCard
+          coin={q.coin}
+          network={q.network}
+          amount={crypto(q)}
+          faded={expired}
+          testid="payer-card"
+          right={
+            expired ? (
+              <Clock className="mr-2 h-6 w-6" />
+            ) : (
+              <button onClick={() => setInfo((v) => !v)} aria-label="Rincian harga" aria-expanded={info} className="-my-2 -mr-[10px] flex h-11 w-11 items-center justify-center" data-testid="payer-info">
+                <Info className="h-5 w-5" />
+              </button>
+            )
+          }
+        />
+        {expired ? (
+          <button
+            onClick={() => lock(q.coin, q.network, driftRef(q.coin))}
+            disabled={phase === "locking"}
+            className="mt-[8px] flex min-h-11 w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white disabled:opacity-60"
+            data-testid="payer-recalc"
+          >
+            <RefreshCw className="h-4 w-4" /> {phase === "locking" ? "Menghitung..." : "Hitung ulang kurs"}
+          </button>
+        ) : (
+          <>
+            <div className="mt-[6px] text-center text-[12px]" data-testid="payer-timer">
+              Menunggu pembayaran{" "}
+              <b className="font-mono font-medium" data-testid="countdown">
+                {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
+              </b>
+            </div>
+            {tab === "address" && (
+              <button onClick={() => pay(WALLET)} disabled={phase !== "ready"} className="mt-[6px] flex min-h-11 w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white disabled:opacity-60" data-testid="pay">
+                {phase === "paying" ? "Mengirim..." : "Bayar dengan wallet (simulasi)"}
+              </button>
+            )}
+          </>
+        )}
       </>
     );
+    if (learn)
+      modal = (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-ink/40 px-[21px]" onClick={() => setLearn(false)}>
+          <div className="bg-white p-[21px]" onClick={(e) => e.stopPropagation()} data-testid="wrong-network">
+            <h3 className="text-[17px] font-medium">Sebelum membayar</h3>
+            <p className="mt-2 text-[13px] leading-snug">
+              <b className="font-medium">Peringatan:</b> periksa token dan jaringan yang Anda pilih. Kalau tidak yakin mengirim manual, pakai <b className="font-medium">Bayar dari exchange</b>.
+            </p>
+            <p className="mt-2 text-[13px] leading-snug">Pembayaran yang salah bisa membuat dana hilang. Pemulihan tidak dijamin.</p>
+            <p className="mt-2 text-[13px] leading-snug">
+              <b className="font-medium">Salah token atau jaringan?</b> Dana yang dikirim lewat jaringan selain {q.network} tidak terpantau di tagihan ini. Hubungi dukungan ARUS. Sebagian aset tidak bisa dipulihkan.
+            </p>
+            <div className="mt-[13px] grid grid-cols-2 border-t border-line">
+              <button onClick={() => setLearn(false)} className="min-h-11 text-[15px] text-blue" data-testid="learn-ok">
+                Mengerti
+              </button>
+              <button
+                onClick={() => {
+                  setLearn(false);
+                  setTab("exchange");
+                }}
+                className="min-h-11 text-[15px] text-mist"
+              >
+                Bayar dari exchange
+              </button>
+            </div>
+          </div>
+        </div>
+      );
   }
 
   return (
-    <>
+    <div className="flex min-h-full flex-col">
       {head}
-      <div className="px-[21px] pb-[34px] pt-[21px]" data-testid="payer">
-        {local && (
-          <button onClick={() => go(`tagihan/${inv.id}`)} className="-my-3 -ml-3 flex items-center gap-1 py-3 pl-2 pr-3 text-[13px] text-blue" data-testid="payer-back">
-            <ChevronLeft className="h-5 w-5" /> Kembali ke tagihan {inv.id}
-          </button>
-        )}
-        <div className="mt-[13px] text-[13px] text-mist">Bayar ke</div>
-        <h1 className="text-[22px] font-medium leading-tight" data-testid="payer-merchant">
-          {MERCHANT.name}
-        </h1>
-        <div className="mt-[13px] font-mono text-[32px] leading-none tracking-[-0.02em]" data-testid="payer-amount">
-          {rp(inv.amount)}
-        </div>
-        <div className="mt-2 text-[14px] text-mist" data-testid="payer-desc">
-          {inv.desc} <span className="font-mono text-[12px]">{inv.id}</span>
-        </div>
+      <div className={`flex-1 px-[21px] pt-[6px] ${footer ? "pb-[21px]" : "pb-[90px]"}`} data-testid="payer">
         {content}
       </div>
-    </>
-  );
-}
-
-function PayButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
-  return (
-    <button onClick={onClick} disabled={disabled} className="mt-[13px] flex w-full items-center justify-center gap-2 bg-blue py-[15px] text-[16px] text-white hover:bg-blue-hi disabled:opacity-60" data-testid="pay">
-      {children}
-    </button>
+      {footer && (
+        <div className={`sticky bottom-0 z-10 border-t border-line bg-white px-[21px] pt-[10px] ${BADGE_PAD}`} data-testid="payer-footer">
+          {footer}
+        </div>
+      )}
+      {modal}
+    </div>
   );
 }
 
@@ -1157,7 +1221,7 @@ function PaidOverlay({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
 function DemoSheet({ onClose, actions }: { onClose: () => void; actions: { icon: React.ElementType; label: string; run: () => void; danger?: boolean }[] }) {
   return (
     <div className="absolute inset-0 z-50 flex flex-col justify-end bg-ink/40" onClick={onClose}>
-      <div className="animate-[demo-fade_.2s_ease] bg-white p-[21px]" onClick={(e) => e.stopPropagation()} data-testid="demo-sheet">
+      <div className="animate-[demo-fade_.2s_ease] bg-white p-[21px] pb-[87px] sm:pb-[21px]" onClick={(e) => e.stopPropagation()} data-testid="demo-sheet">
         <div className="flex items-center justify-between">
           <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Panel presenter</div>
           <button onClick={onClose} aria-label="Tutup" className="-m-3 p-3">
@@ -1421,7 +1485,7 @@ export default function Demo() {
         <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{body}</main>
 
         {!payer && (
-        <nav className="grid shrink-0 grid-cols-3 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
+        <nav className="grid shrink-0 grid-cols-3 border-t border-line bg-white pb-[calc(66px+env(safe-area-inset-bottom))] sm:pb-[env(safe-area-inset-bottom)]" data-testid="merchant-nav">
           {[
             { id: "home", r: "", icon: House, label: "Beranda" },
             { id: "baru", r: "baru", icon: Plus, label: "Tagihan baru" },
@@ -1436,7 +1500,7 @@ export default function Demo() {
         )}
 
         {msg && (
-          <div className="absolute inset-x-[21px] bottom-[76px] z-50 animate-[demo-fade_.2s_ease] bg-ink px-[13px] py-[10px] text-center text-[13px] text-white" data-testid="toast">
+          <div className="absolute inset-x-[21px] bottom-[150px] z-50 sm:bottom-[76px] animate-[demo-fade_.2s_ease] bg-ink px-[13px] py-[10px] text-center text-[13px] text-white" data-testid="toast">
             {msg}
           </div>
         )}

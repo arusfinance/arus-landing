@@ -54,6 +54,8 @@ export const rp = (n: number) => "Rp" + en0.format(n);
 export const rpRate = (n: number) => "Rp" + (n < 10 ? en3.format(n) : en0.format(n));
 export const tokenAmount = (cents: number) => en2.format(cents / 100);
 export const crypto = (q: Pick<Quote, "cents" | "coin">) => `${tokenAmount(q.cents)} ${q.coin}`;
+export const choiceLabel = (cents: number, coin: Coin, network: string) => `${tokenAmount(cents)} ${coin} di jaringan ${network}`;
+export const networkCount = (coin: Coin) => `${COINS[coin].networks.length} jaringan`;
 export const digits = (s: string) => Number(s.replace(/[^0-9]/g, "")) || 0;
 export const grouped = (n: number) => (n ? en0.format(n) : "");
 
@@ -118,6 +120,8 @@ export function driftRef(coin: Coin) {
   if (coin === "IDRX") return base;
   return base + Math.round((Math.random() * 80 - 40) / 5) * 5;
 }
+
+export const startRefs = () => Object.fromEntries(COIN_LIST.map((c) => [c, driftRef(c)])) as Record<Coin, number>;
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
 const int = (x: unknown) => Number.isInteger(x);

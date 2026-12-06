@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   addressOf,
   baseCents,
+  choiceLabel,
+  networkCount,
+  startRefs,
   COINS,
   decodePay,
   EXCHANGES,
@@ -270,5 +273,22 @@ describe("stageAt", () => {
     expect(stageAt(NOW, NOW + 3900)).toEqual({ status: "terdeteksi", confirmations: 3 });
     expect(SETTLE_MS).toBe(4500);
     expect(stageAt(NOW, NOW + 4500)).toEqual({ status: "lunas", confirmations: 3 });
+  });
+});
+
+describe("checkout choice", () => {
+  test("network count reads like Confirmo's token list", () => {
+    expect(networkCount("USDC")).toBe("2 jaringan");
+    expect(networkCount("IDRX")).toBe("2 jaringan");
+  });
+  test("the network button names amount, token and network", () => {
+    expect(choiceLabel(baseCents(2_000_000, "USDC", 16_000), "USDC", "Base")).toBe("126.26 USDC di jaringan Base");
+    expect(choiceLabel(201_005, "IDRX", "Solana")).toBe("2,010.05 IDRX di jaringan Solana");
+  });
+  test("start refs hold one rate per coin so the button and the lock agree", () => {
+    const r = startRefs();
+    expect(Object.keys(r)).toEqual(["USDC", "IDRX"]);
+    expect(r.IDRX).toBe(1);
+    expect(Math.abs(r.USDC - 16_000)).toBeLessThanOrEqual(40);
   });
 });
