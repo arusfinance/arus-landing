@@ -483,11 +483,7 @@ function History({ state }: { state: State }) {
 
       {days.map(([d, list]) => (
         <Section key={d} title={longDay(d)} right={<span className="font-mono text-[12px]">{rp(list.reduce((a, i) => a + i.amount, 0))}</span>}>
-          <div className="flex items-center gap-2 px-[13px] py-[9px] text-[12px] text-[#0B7A70]" style={{ background: "#E3F6F3" }}>
-            <Check className="h-4 w-4" />
-            <span className="flex-1">Tiap tagihan ditransfer ke {BANK} saat lunas</span>
-          </div>
-          <div className="border border-t-0 border-line">
+          <div className="border border-line">
             {list.map((i) => (
               <InvoiceRow key={i.id} inv={i} transferred />
             ))}
