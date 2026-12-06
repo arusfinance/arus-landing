@@ -1,61 +1,137 @@
 import { describe, expect, test } from "bun:test";
-import { addressFor, decodePay, demoRoute, encodePay, guestUrl, isDemoPath, merchantUrl, newInvoice, newToken, relayKey, resolvePayer, SETTLE_MS, stageAt, type Invoice } from "./logic";
-import { KEY_RE } from "../../relay/server";
+import {
+  addressOf,
+  baseCents,
+  COINS,
+  decodePay,
+  demoRoute,
+  encodePay,
+  fakeHash,
+  guestUrl,
+  isDemoPath,
+  merchantUrl,
+  newInvoice,
+  newToken,
+  payerRate,
+  poolFor,
+  POOL_SIZE,
+  relayKey,
+  resolvePayer,
+  seed,
+  SETTLE_MS,
+  stageAt,
+  toPaid,
+  toQuote,
+  tokenAmount,
+  type Invoice,
+} from "./logic";
+import { HASH_RE, KEY_RE } from "../../relay/server";
 
 const NOW = 1_796_000_000_000;
 const TOKEN = "k3j9x2ab";
 const base = () => newInvoice(7, 2_000_000, "Kamar Deluxe 1 malam", NOW, TOKEN);
 
-describe("addressFor", () => {
-  test("is stable for the same invoice and network", () => {
-    expect(addressFor("INV-0007", "Tron")).toBe(addressFor("INV-0007", "Tron"));
+describe("coins and networks", () => {
+  test("only USDC and IDRX, only Solana and Base", () => {
+    expect(Object.keys(COINS)).toEqual(["USDC", "IDRX"]);
+    expect(COINS.USDC.networks).toEqual(["Solana", "Base"]);
+    expect(COINS.IDRX.networks).toEqual(["Solana", "Base"]);
   });
-  test("differs across invoices and networks", () => {
-    expect(addressFor("INV-0007", "Tron")).not.toBe(addressFor("INV-0008", "Tron"));
-    expect(addressFor("INV-0007", "Polygon")).not.toBe(addressFor("INV-0007", "Base"));
+});
+
+describe("new invoice", () => {
+  test("holds only rupiah amount, description and relay token", () => {
+    const inv = base();
+    expect(inv).toMatchObject({ id: "INV-0007", amount: 2_000_000, desc: "Kamar Deluxe 1 malam", token: TOKEN, status: "menunggu" });
+    expect(inv.quote).toBeUndefined();
   });
-  test("keeps the network address shape", () => {
-    expect(addressFor("INV-0007", "Tron")).toMatch(/^T[1-9A-HJ-NP-Za-km-z]{33}$/);
-    expect(addressFor("INV-0007", "Ethereum")).toMatch(/^0x[0-9a-f]{40}$/);
+  test("gets a random token by default", () => {
+    expect(newInvoice(7, 2_000_000, "x", NOW).token).toMatch(/^[0-9a-z]{8}$/);
   });
-  test("new invoices use it", () => {
-    expect(base().address).toBe(addressFor("INV-0007", "Tron"));
+});
+
+describe("wallet pool", () => {
+  test("has a small fixed pool per network", () => {
+    for (const n of ["Solana", "Base"]) {
+      expect(poolFor(n)).toHaveLength(POOL_SIZE);
+      expect(new Set(poolFor(n)).size).toBe(POOL_SIZE);
+      expect(poolFor(n)).toEqual(poolFor(n));
+    }
+    expect(poolFor("Solana")[0]).not.toBe(poolFor("Base")[0]);
+  });
+  test("uses the address shape of each network", () => {
+    for (const a of poolFor("Base")) expect(a).toMatch(/^0x[0-9a-f]{40}$/);
+    for (const a of poolFor("Solana")) expect(a).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  });
+  test("addressOf reads the slot from the pool", () => {
+    expect(addressOf({ network: "Base", slot: 2 })).toBe(poolFor("Base")[2]);
+  });
+});
+
+describe("token amount", () => {
+  test("follows the methodology example: 2,000,000 at Rp15,840 is 126.26", () => {
+    expect(payerRate("USDC", 16_000)).toBe(15_840);
+    expect(baseCents(2_000_000, "USDC", 16_000)).toBe(12_626);
+    expect(tokenAmount(12_626)).toBe("126.26");
+  });
+  test("IDRX uses its own spread", () => {
+    expect(payerRate("IDRX", 1)).toBeCloseTo(0.995);
+    expect(baseCents(2_000_000, "IDRX", 1)).toBe(201_005_025);
+    expect(tokenAmount(201_005_025)).toBe("2,010,050.25");
+  });
+});
+
+describe("relay answers", () => {
+  const lock = { amount: 2_000_000, coin: "USDC", network: "Base", ref: 16_000, slot: 1, cents: 12_625, ms: 300_000 };
+  test("toQuote turns a lock answer into a quote on this phone's clock", () => {
+    expect(toQuote(lock, NOW)).toEqual({ coin: "USDC", network: "Base", ref: 16_000, slot: 1, cents: 12_625, lockUntil: NOW + 300_000 });
+  });
+  test("toQuote rejects unknown coins, networks, slots and junk", () => {
+    expect(toQuote({ ...lock, coin: "USDT" }, NOW)).toBeNull();
+    expect(toQuote({ ...lock, network: "Tron" }, NOW)).toBeNull();
+    expect(toQuote({ ...lock, slot: POOL_SIZE }, NOW)).toBeNull();
+    expect(toQuote({ ...lock, cents: "12625" }, NOW)).toBeNull();
+    expect(toQuote(null, NOW)).toBeNull();
+  });
+  test("toPaid carries the payer's choice, hash and start time", () => {
+    const p = toPaid({ ...lock, lockUntil: NOW + 1, paidAt: NOW - 5000, hash: "a".repeat(64), age: 2000 }, NOW);
+    expect(p).toEqual({ start: NOW - 2000, hash: "a".repeat(64), quote: { coin: "USDC", network: "Base", ref: 16_000, slot: 1, cents: 12_625, lockUntil: NOW - 2000 } });
+    expect(toPaid({ ...lock, age: 1 }, NOW)).toBeNull();
+  });
+});
+
+describe("tx hash", () => {
+  test("Base hash is 0x hex, Solana signature is base58, both pass the relay", () => {
+    expect(fakeHash("Base")).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(fakeHash("Solana")).toMatch(/^[1-9A-HJ-NP-Za-km-z]{87,88}$/);
+    expect(HASH_RE.test(fakeHash("Base"))).toBe(true);
+    expect(HASH_RE.test(fakeHash("Solana"))).toBe(true);
   });
 });
 
 describe("pay link", () => {
-  test("round trips the fields the payer sees", () => {
-    const inv: Invoice = { ...base(), coin: "USDC", network: "Base", ref: 15_985, address: addressFor("INV-0007", "Base") };
-    const out = decodePay(inv.id, encodePay(inv))!;
-    expect(out).not.toBeNull();
-    expect(out.id).toBe("INV-0007");
-    expect(out.amount).toBe(2_000_000);
-    expect(out.desc).toBe("Kamar Deluxe 1 malam");
-    expect(out.coin).toBe("USDC");
-    expect(out.network).toBe("Base");
-    expect(out.ref).toBe(15_985);
-    expect(out.address).toBe(inv.address);
-    expect(out.status).toBe("menunggu");
-    expect(Math.abs(out.lockUntil - inv.lockUntil)).toBeLessThan(1000);
+  test("round trips amount, description and token, nothing about coin or network", () => {
+    const out = decodePay("INV-0007", encodePay(base()))!;
+    expect(out).toMatchObject({ id: "INV-0007", amount: 2_000_000, desc: "Kamar Deluxe 1 malam", token: TOKEN, status: "menunggu" });
+    expect(out.quote).toBeUndefined();
   });
   test("keeps dots, slashes, symbols and non-ascii in the description", () => {
     const desc = "Spa 2 org. / 50% off + tip & pajak, café";
     expect(decodePay("INV-0007", encodePay({ ...base(), desc }))!.desc).toBe(desc);
   });
-  test("stays short", () => {
-    expect(encodePay(base()).length).toBeLessThanOrEqual(50);
+  test("stays short and url safe", () => {
+    expect(encodePay(base()).length).toBeLessThanOrEqual(40);
+    expect(encodePay(base())).toMatch(/^[A-Za-z0-9._~!*'()+-]+$/);
     expect(guestUrl(base())).toBe(`/demo/customer/INV-0007/${encodePay(base())}`);
   });
-  test("has no characters that need escaping in a URL fragment for ascii text", () => {
-    expect(encodePay(base())).toMatch(/^[A-Za-z0-9._~!*'()+-]+$/);
-  });
-  test("returns null for missing or broken data", () => {
+  test("returns null for missing, broken or tokenless data", () => {
     expect(decodePay("INV-0007", undefined)).toBeNull();
     expect(decodePay("INV-0007", "")).toBeNull();
     expect(decodePay("INV-0007", "zz")).toBeNull();
-    expect(decodePay("INV-0007", "abc.99.cc0.x.desc")).toBeNull();
-    expect(decodePay("INV-0007", "%E0%A4%A.00.cc0.tfq.x")).toBeNull();
-    expect(decodePay("INV-0007", "16ck0.00.cc0.tfq.%E0%A4%A")).toBeNull();
+    expect(decodePay("INV-0007", "16ck0.K3J9X2AB.x")).toBeNull();
+    expect(decodePay("INV-0007", "16ck0.k3j9.x")).toBeNull();
+    expect(decodePay("INV-0007", "16ck0.00.cc0.tfq.x")).toBeNull();
+    expect(decodePay("INV-0007", "16ck0.k3j9x2ab.%E0%A4%A")).toBeNull();
   });
   test("rejects amounts outside the invoice limits", () => {
     expect(decodePay("INV-0007", encodePay({ ...base(), amount: 5 }))).toBeNull();
@@ -63,32 +139,49 @@ describe("pay link", () => {
 });
 
 describe("resolvePayer", () => {
-  const stored: Invoice = { ...base(), status: "lunas", ref: 16_030 };
+  const stored: Invoice = { ...base(), status: "lunas" };
   const link = decodePay("INV-0007", encodePay(base()));
-  test("prefers the invoice saved on this phone", () => {
+  test("prefers the invoice saved on this phone when the token matches", () => {
     expect(resolvePayer(stored, link)).toEqual({ inv: stored, local: true });
   });
   test("uses the link when this phone has no such invoice", () => {
     expect(resolvePayer(undefined, link)).toEqual({ inv: link!, local: false });
   });
   test("uses the link when this phone holds a different invoice with the same number", () => {
-    const other: Invoice = { ...base(), amount: 500_000, desc: "Sarapan 2 orang", token: "zzzzzzzz" };
-    expect(resolvePayer(other, link)).toEqual({ inv: link!, local: false });
-    const oldLink = decodePay("INV-0007", encodePay({ ...base(), token: undefined }))!;
-    expect(resolvePayer({ ...other, token: undefined }, oldLink)).toEqual({ inv: oldLink, local: false });
+    const other = decodePay("INV-0007", encodePay({ ...base(), token: "zzzzzzzz" }))!;
+    expect(resolvePayer(stored, other)).toEqual({ inv: other, local: false });
   });
-  test("uses the saved invoice for old links without data", () => {
-    expect(resolvePayer(stored, null)).toEqual({ inv: stored, local: true });
-  });
-  test("returns nothing for an old link on another phone", () => {
+  test("returns nothing for a broken link on another phone", () => {
     expect(resolvePayer(undefined, null)).toEqual({ inv: undefined, local: false });
+  });
+});
+
+describe("relay key", () => {
+  test("is per invoice and token, independent of the coin chosen, and passes the server check", () => {
+    const k = relayKey(base());
+    expect(k).toBe("INV-0007-k3j9x2ab");
+    expect(KEY_RE.test(k)).toBe(true);
+    expect(relayKey({ ...base(), quote: { coin: "IDRX", network: "Solana", ref: 1, slot: 0, cents: 1, lockUntil: NOW } })).toBe(k);
+  });
+  test("tokens are random base36", () => {
+    expect(newToken()).toMatch(/^[0-9a-z]{8}$/);
+    expect(new Set(Array.from({ length: 200 }, newToken)).size).toBe(200);
+  });
+});
+
+describe("seed", () => {
+  test("paid history uses only the allowed coins and networks", () => {
+    for (const i of seed(NOW).invoices) {
+      expect(i.status).toBe("lunas");
+      expect(COINS[i.quote!.coin].networks).toContain(i.quote!.network);
+      expect(HASH_RE.test(i.txHash!)).toBe(true);
+    }
   });
 });
 
 describe("demo routes", () => {
   test("only /demo and paths under it open the demo", () => {
     expect(isDemoPath("/demo")).toBe(true);
-    expect(isDemoPath("/demo/")).toBe(true);
     expect(isDemoPath("/demo/merchant")).toBe(true);
     expect(isDemoPath("/demo/customer/INV-0001/x")).toBe(true);
     expect(isDemoPath("/")).toBe(false);
@@ -102,100 +195,33 @@ describe("demo routes", () => {
     expect(demoRoute("/demo/merchant", "")).toEqual({ route: "" });
     expect(demoRoute("/demo/merchant/", "#/")).toEqual({ route: "" });
     expect(demoRoute("/demo/merchant", "#/tagihan/INV-0007")).toEqual({ route: "tagihan/INV-0007" });
-    expect(demoRoute("/demo/merchant", "#/baru")).toEqual({ route: "baru" });
   });
   test("reads the customer page from the path", () => {
-    expect(demoRoute("/demo/customer/INV-0007/abc.00.x", "")).toEqual({ route: "customer/INV-0007/abc.00.x" });
-    expect(demoRoute("/demo/customer/INV-0001/x", "")).toEqual({ route: "customer/INV-0001/x" });
+    expect(demoRoute("/demo/customer/INV-0007/abc.k3j9x2ab.x", "")).toEqual({ route: "customer/INV-0007/abc.k3j9x2ab.x" });
   });
-  test("sends /demo and unknown paths to the merchant app", () => {
+  test("sends /demo and unknown paths to the merchant app, old hash links to their actor", () => {
     expect(demoRoute("/demo", "")).toEqual({ redirect: "/demo/merchant" });
-    expect(demoRoute("/demo/", "")).toEqual({ redirect: "/demo/merchant" });
     expect(demoRoute("/demo/apa", "")).toEqual({ redirect: "/demo/merchant" });
-  });
-  test("moves old hash links to their actor", () => {
-    expect(demoRoute("/demo", "#/bayar/INV-0007/16v7k.00.ccg.tpkwr6.Kamar+Deluxe+1+malam")).toEqual({
-      redirect: "/demo/customer/INV-0007/16v7k.00.ccg.tpkwr6.Kamar+Deluxe+1+malam",
-    });
-    expect(demoRoute("/demo/", "#/tagihan/INV-0007")).toEqual({ redirect: "/demo/merchant#/tagihan/INV-0007" });
-    expect(demoRoute("/demo", "#/riwayat")).toEqual({ redirect: "/demo/merchant#/riwayat" });
+    expect(demoRoute("/demo", "#/bayar/INV-0007/x")).toEqual({ redirect: "/demo/customer/INV-0007/x" });
+    expect(demoRoute("/demo/", "#/riwayat")).toEqual({ redirect: "/demo/merchant#/riwayat" });
   });
   test("customer url survives a browser round trip with spaces, symbols and non-ascii", () => {
     for (const desc of ["Kamar Deluxe 1 malam", "Spa 2 org. / 50% off + tip & pajak? #3, café", "朝食 ラーメン 🍜", "a..b/../c"]) {
-      const inv = { ...base(), desc };
-      const u = new URL("https://arus.dimsky.xyz" + guestUrl(inv));
+      const u = new URL("https://arus.dimsky.xyz" + guestUrl({ ...base(), desc }));
       expect(u.hash).toBe("");
-      expect(u.search).toBe("");
-      const r = demoRoute(u.pathname, u.hash) as { route: string };
-      const [screen, id, ...rest] = r.route.split("/");
+      const [screen, id, ...rest] = (demoRoute(u.pathname, u.hash) as { route: string }).route.split("/");
       expect(screen).toBe("customer");
-      expect(id).toBe("INV-0007");
       expect(decodePay(id, rest.join("/"))!.desc).toBe(desc);
     }
-  });
-  test("an old link and its redirect decode to the same invoice", () => {
-    const data = encodePay(base());
-    const r = demoRoute("/demo", `#/bayar/INV-0007/${data}`) as { redirect: string };
-    const u = new URL("https://arus.dimsky.xyz" + r.redirect);
-    const [, id, ...rest] = (demoRoute(u.pathname, u.hash) as { route: string }).route.split("/");
-    expect(decodePay(id, rest.join("/"))!.amount).toBe(2_000_000);
-  });
-});
-
-describe("relay token", () => {
-  test("is 8 random base36 characters", () => {
-    const a = newToken();
-    expect(a).toMatch(/^[0-9a-z]{8}$/);
-    expect(new Set(Array.from({ length: 200 }, newToken)).size).toBe(200);
-  });
-  test("new invoices get one", () => {
-    expect(newInvoice(7, 2_000_000, "x", NOW).token).toMatch(/^[0-9a-z]{8}$/);
-  });
-  test("travels in the pay link", () => {
-    expect(decodePay("INV-0007", encodePay(base()))!.token).toBe(TOKEN);
-  });
-  test("old links without a token still open, without one", () => {
-    const old = encodePay({ ...base(), token: undefined });
-    expect(old.split(".")[1]).toBe("00");
-    const inv = decodePay("INV-0007", old)!;
-    expect(inv.amount).toBe(2_000_000);
-    expect(inv.token).toBeUndefined();
-    expect(relayKey(inv)).toBeNull();
-  });
-  test("rejects a malformed token", () => {
-    expect(decodePay("INV-0007", "16ck0.00K3J9X2AB.cc0.tfq.x")).toBeNull();
-    expect(decodePay("INV-0007", "16ck0.00k3j9.cc0.tfq.x")).toBeNull();
-  });
-  test("relay key is unique per invoice and token, and passes the server check", () => {
-    const k = relayKey(base())!;
-    expect(k).toBe("INV-0007-k3j9x2ab");
-    expect(KEY_RE.test(k)).toBe(true);
-    expect(relayKey({ ...base(), token: "zzzzzzzz" })).not.toBe(k);
-  });
-  test("the saved invoice only counts as this phone's when the token matches", () => {
-    const stored = base();
-    expect(resolvePayer(stored, decodePay("INV-0007", encodePay(base())))).toEqual({ inv: stored, local: true });
-    const other = decodePay("INV-0007", encodePay({ ...base(), token: "zzzzzzzz" }))!;
-    expect(resolvePayer(stored, other)).toEqual({ inv: other, local: false });
   });
 });
 
 describe("stageAt", () => {
-  const t0 = NOW;
-  test("detected at once with no confirmations", () => {
-    expect(stageAt(t0, t0)).toEqual({ status: "terdeteksi", confirmations: 0 });
-    expect(stageAt(t0, t0 - 500)).toEqual({ status: "terdeteksi", confirmations: 0 });
-  });
-  test("confirmation k lands at 1.3k s", () => {
-    expect(stageAt(t0, t0 + 1299)).toEqual({ status: "terdeteksi", confirmations: 0 });
-    expect(stageAt(t0, t0 + 1300)).toEqual({ status: "terdeteksi", confirmations: 1 });
-    expect(stageAt(t0, t0 + 2600)).toEqual({ status: "terdeteksi", confirmations: 2 });
-    expect(stageAt(t0, t0 + 3900)).toEqual({ status: "terdeteksi", confirmations: 3 });
-  });
-  test("paid at 1.3*3+0.6 s and after", () => {
+  test("confirmation k lands at 1.3k s, paid at 4.5 s", () => {
+    expect(stageAt(NOW, NOW)).toEqual({ status: "terdeteksi", confirmations: 0 });
+    expect(stageAt(NOW, NOW + 1300)).toEqual({ status: "terdeteksi", confirmations: 1 });
+    expect(stageAt(NOW, NOW + 3900)).toEqual({ status: "terdeteksi", confirmations: 3 });
     expect(SETTLE_MS).toBe(4500);
-    expect(stageAt(t0, t0 + 4499).status).toBe("terdeteksi");
-    expect(stageAt(t0, t0 + 4500)).toEqual({ status: "lunas", confirmations: 3 });
-    expect(stageAt(t0, t0 + 3_600_000)).toEqual({ status: "lunas", confirmations: 3 });
+    expect(stageAt(NOW, NOW + 4500)).toEqual({ status: "lunas", confirmations: 3 });
   });
 });

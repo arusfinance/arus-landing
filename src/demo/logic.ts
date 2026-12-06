@@ -1,5 +1,7 @@
-export type Coin = "USDT" | "USDC" | "IDRX";
+export type Coin = "USDC" | "IDRX";
 export type Status = "menunggu" | "terdeteksi" | "lunas";
+
+export type Quote = { coin: Coin; network: string; ref: number; slot: number; cents: number; lockUntil: number };
 
 export type Invoice = {
   id: string;
@@ -7,16 +9,11 @@ export type Invoice = {
   desc: string;
   createdAt: number;
   status: Status;
-  coin: Coin;
-  network: string;
-  ref: number;
-  lockUntil: number;
-  address: string;
+  token: string;
+  quote?: Quote;
   txHash?: string;
   confirmations?: number;
   paidAt?: number;
-  paidCrypto?: number;
-  token?: string;
 };
 
 export type State = { seq: number; invoices: Invoice[] };
@@ -29,26 +26,28 @@ export const MIN_AMOUNT = 10_000;
 export const MAX_AMOUNT = 100_000_000;
 export const CONFIRM_MS = 1300;
 export const SETTLE_MS = CONFIRM_MS * 3 + 600;
+export const POOL_SIZE = 3;
+export const LINK_TTL_MS = 2 * 3600e3;
 const WIB = 7 * 3600 * 1000;
 const DAY = 24 * 3600 * 1000;
-const KEY = "arus-demo-merchant-v1";
+const KEY = "arus-demo-merchant-v2";
 
 export const COINS: Record<Coin, { ref: number; spread: number; networks: string[] }> = {
-  USDT: { ref: 16_000, spread: 0.01, networks: ["Tron", "Ethereum", "BNB Chain", "Polygon"] },
-  USDC: { ref: 16_000, spread: 0.01, networks: ["Ethereum", "Polygon", "Base"] },
-  IDRX: { ref: 1, spread: 0.005, networks: ["Polygon", "Base", "BNB Chain"] },
+  USDC: { ref: 16_000, spread: 0.01, networks: ["Solana", "Base"] },
+  IDRX: { ref: 1, spread: 0.005, networks: ["Solana", "Base"] },
 };
+export const COIN_LIST = Object.keys(COINS) as Coin[];
 
-export const payerRate = (inv: Pick<Invoice, "coin" | "ref">) => inv.ref * (1 - COINS[inv.coin].spread);
-export const cryptoAmount = (inv: Pick<Invoice, "coin" | "ref" | "amount">) =>
-  Math.round((inv.amount / payerRate(inv)) * 100) / 100;
+export const payerRate = (coin: Coin, ref: number) => ref * (1 - COINS[coin].spread);
+export const baseCents = (amount: number, coin: Coin, ref: number) => Math.round((amount / payerRate(coin, ref)) * 100);
 
 const en2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const en0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const en3 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 export const rp = (n: number) => "Rp" + en0.format(n);
 export const rpRate = (n: number) => "Rp" + (n < 10 ? en3.format(n) : en0.format(n));
-export const crypto = (n: number, c: Coin) => `${en2.format(n)} ${c}`;
+export const tokenAmount = (cents: number) => en2.format(cents / 100);
+export const crypto = (q: Pick<Quote, "cents" | "coin">) => `${tokenAmount(q.cents)} ${q.coin}`;
 export const digits = (s: string) => Number(s.replace(/[^0-9]/g, "")) || 0;
 export const grouped = (n: number) => (n ? en0.format(n) : "");
 
@@ -93,12 +92,19 @@ function seeded(text: string) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function addressFor(id: string, network: string) {
-  const r = seeded(`${id}:${network}`);
+function addressFor(seedText: string, network: string) {
+  const r = seeded(`${seedText}:${network}`);
   const pick = (abc: string, n: number) => Array.from({ length: n }, () => abc[Math.floor(r() * abc.length)]).join("");
-  return network === "Tron" ? "T" + pick(B58, 33) : "0x" + pick("0123456789abcdef", 40);
+  return network === "Solana" ? pick(B58, 44) : "0x" + pick("0123456789abcdef", 40);
 }
-export const fakeHash = (network: string) => (network === "Tron" ? hex(64) : "0x" + hex(64));
+const POOLS = new Map<string, string[]>();
+export function poolFor(network: string) {
+  if (!POOLS.has(network)) POOLS.set(network, Array.from({ length: POOL_SIZE }, (_, i) => addressFor(`pool-${i}`, network)));
+  return POOLS.get(network)!;
+}
+export const addressOf = (q: Pick<Quote, "network" | "slot">) => poolFor(q.network)[q.slot];
+const b58 = (n: number) => Array.from({ length: n }, () => B58[Math.floor(Math.random() * 58)]).join("");
+export const fakeHash = (network: string) => (network === "Solana" ? b58(88) : "0x" + hex(64));
 export const short = (s: string, a = 8, b = 6) => (s.length > a + b + 3 ? `${s.slice(0, a)}...${s.slice(-b)}` : s);
 
 export function driftRef(coin: Coin) {
@@ -107,13 +113,37 @@ export function driftRef(coin: Coin) {
   return base + Math.round((Math.random() * 80 - 40) / 5) * 5;
 }
 
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object";
+const int = (x: unknown) => Number.isInteger(x);
+function quoteFields(d: Record<string, unknown>): Omit<Quote, "lockUntil"> | null {
+  const { coin, network, ref, slot, cents } = d;
+  if (typeof coin !== "string" || !COIN_LIST.includes(coin as Coin)) return null;
+  if (typeof network !== "string" || !COINS[coin as Coin].networks.includes(network)) return null;
+  if (!int(ref) || !int(cents) || !int(slot) || (slot as number) < 0 || (slot as number) >= POOL_SIZE || (cents as number) < 1) return null;
+  return { coin: coin as Coin, network, ref: ref as number, slot: slot as number, cents: cents as number };
+}
+
+export function toQuote(d: unknown, now: number): Quote | null {
+  if (!isObj(d) || typeof d.ms !== "number") return null;
+  const q = quoteFields(d);
+  return q && { ...q, lockUntil: now + d.ms };
+}
+
+export type PaidView = { start: number; hash: string; quote: Quote };
+export function toPaid(d: unknown, now: number): PaidView | null {
+  if (!isObj(d) || typeof d.hash !== "string" || typeof d.age !== "number") return null;
+  const q = quoteFields(d);
+  const start = now - d.age;
+  return q && { start, hash: d.hash, quote: { ...q, lockUntil: start } };
+}
+
 export function newToken() {
   const b = new Uint8Array(8);
   globalThis.crypto.getRandomValues(b);
   return Array.from(b, (x) => (x % 36).toString(36)).join("");
 }
 
-export const relayKey = (inv: Pick<Invoice, "id" | "token">) => (inv.token ? `${inv.id}-${inv.token}` : null);
+export const relayKey = (inv: Pick<Invoice, "id" | "token">) => `${inv.id}-${inv.token}`;
 
 export function stageAt(start: number, now: number): { status: Status; confirmations: number } {
   const t = Math.max(0, now - start);
@@ -122,50 +152,23 @@ export function stageAt(start: number, now: number): { status: Status; confirmat
 }
 
 export function newInvoice(seq: number, amount: number, desc: string, now: number, token = newToken()): Invoice {
-  return {
-    token,
-    id: `INV-${String(seq).padStart(4, "0")}`,
-    amount,
-    desc,
-    createdAt: now,
-    status: "menunggu",
-    coin: "USDT",
-    network: "Tron",
-    ref: COINS.USDT.ref,
-    lockUntil: now + LOCK_MS,
-    address: addressFor(`INV-${String(seq).padStart(4, "0")}`, "Tron"),
-  };
+  return { token, id: `INV-${String(seq).padStart(4, "0")}`, amount, desc, createdAt: now, status: "menunggu" };
 }
 
 function seedPaid(seq: number, amount: number, desc: string, coin: Coin, network: string, paidAt: number): Invoice {
-  const inv: Invoice = {
-    ...newInvoice(seq, amount, desc, paidAt - 3 * 60e3),
-    coin,
-    network,
-    ref: COINS[coin].ref,
-    address: addressFor(`INV-${String(seq).padStart(4, "0")}`, network),
-  };
-  return { ...inv, status: "lunas", paidAt, txHash: fakeHash(network), confirmations: CONFIRMATIONS, paidCrypto: cryptoAmount(inv) };
+  const ref = COINS[coin].ref;
+  const quote: Quote = { coin, network, ref, slot: seq % POOL_SIZE, cents: baseCents(amount, coin, ref), lockUntil: paidAt };
+  return { ...newInvoice(seq, amount, desc, paidAt - 3 * 60e3), quote, status: "lunas", paidAt, txHash: fakeHash(network), confirmations: CONFIRMATIONS };
 }
 
-const COIN_LIST = Object.keys(COINS) as Coin[];
-
-export function encodePay(inv: Pick<Invoice, "amount" | "coin" | "network" | "ref" | "lockUntil" | "desc" | "token">) {
-  const c = COIN_LIST.indexOf(inv.coin);
-  const n = COINS[inv.coin].networks.indexOf(inv.network);
-  return [
-    inv.amount.toString(36),
-    `${c}${n}${inv.token ?? ""}`,
-    inv.ref.toString(36),
-    Math.round(inv.lockUntil / 1000).toString(36),
-    encodeURIComponent(inv.desc).replace(/%20/g, "+"),
-  ].join(".");
+export function encodePay(inv: Pick<Invoice, "amount" | "desc" | "token">) {
+  return [inv.amount.toString(36), inv.token, encodeURIComponent(inv.desc).replace(/%20/g, "+")].join(".");
 }
 
 const DEMO = "/demo";
 export const isDemoPath = (p: string) => p === DEMO || p.startsWith(`${DEMO}/`);
 export const merchantUrl = (r = "") => `${DEMO}/merchant${r ? `#/${r}` : ""}`;
-export const guestUrl = (inv: Pick<Invoice, "id" | "amount" | "coin" | "network" | "ref" | "lockUntil" | "desc" | "token">) =>
+export const guestUrl = (inv: Pick<Invoice, "id" | "amount" | "desc" | "token">) =>
   `${DEMO}/customer/${inv.id}/${encodePay(inv)}`;
 
 export function demoRoute(pathname: string, hash: string): { route: string } | { redirect: string } {
@@ -181,29 +184,21 @@ export function demoRoute(pathname: string, hash: string): { route: string } | {
 
 export function decodePay(id: string, payload: string | undefined): Invoice | null {
   if (!payload) return null;
-  const [a, cn, r, l, ...rest] = payload.split(".");
-  const m = cn?.match(/^(\d)(\d)([0-9a-z]{8})?$/);
-  if (!rest.length || ![a, r, l].every((x) => /^[0-9a-z]+$/.test(x)) || !m) return null;
-  const coin = COIN_LIST[Number(m[1])];
-  const network = coin && COINS[coin].networks[Number(m[2])];
+  const [a, token, ...rest] = payload.split(".");
+  if (!rest.length || !/^[0-9a-z]+$/.test(a) || !/^[0-9a-z]{8}$/.test(token ?? "")) return null;
   const amount = parseInt(a, 36);
-  const ref = parseInt(r, 36);
-  const lockUntil = parseInt(l, 36) * 1000;
-  if (!network || amount < MIN_AMOUNT || amount > MAX_AMOUNT || !ref) return null;
+  if (amount < MIN_AMOUNT || amount > MAX_AMOUNT) return null;
   let desc: string;
   try {
     desc = decodeURIComponent(rest.join(".").replace(/\+/g, " ")) || "Pembayaran";
   } catch {
     return null;
   }
-  const inv: Invoice = { id, amount, desc, coin, network, ref, lockUntil, createdAt: lockUntil - LOCK_MS, status: "menunggu", address: addressFor(id, network) };
-  if (m[3]) inv.token = m[3];
-  return inv;
+  return { id, amount, desc, token, createdAt: 0, status: "menunggu" };
 }
 
 export function resolvePayer(stored: Invoice | undefined, link: Invoice | null): { inv: Invoice | undefined; local: boolean } {
-  const same = (l: Invoice) => (l.token ? stored?.token === l.token : stored?.amount === l.amount && stored?.desc === l.desc);
-  if (stored && (!link || same(link))) return { inv: stored, local: true };
+  if (stored && link && stored.token === link.token) return { inv: stored, local: true };
   return { inv: link ?? undefined, local: false };
 }
 
@@ -211,11 +206,11 @@ export function seed(now: number): State {
   const m = 60e3;
   const rows: [number, string, Coin, string, number][] = [
     [600_000, "Antar jemput bandara", "USDC", "Base", 22 * 60 * m],
-    [4_500_000, "Sewa villa 3 malam", "USDT", "Tron", 19 * 60 * m],
-    [750_000, "Kelas memasak Bali", "IDRX", "Polygon", 5 * 60 * m],
-    [1_500_000, "Sewa villa 1 malam", "USDT", "Ethereum", 3 * 60 * m + 10 * m],
-    [350_000, "Sarapan dan spa", "USDC", "Polygon", 100 * m],
-    [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDT", "Tron", 25 * m],
+    [4_500_000, "Sewa villa 3 malam", "USDC", "Solana", 19 * 60 * m],
+    [750_000, "Kelas memasak Bali", "IDRX", "Base", 5 * 60 * m],
+    [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m],
+    [350_000, "Sarapan dan spa", "IDRX", "Solana", 100 * m],
+    [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDC", "Solana", 25 * m],
   ];
   const invoices = rows.map(([a, d, c, n, ago], i) => seedPaid(i + 1, a, d, c, n, now - ago)).reverse();
   return { seq: rows.length, invoices };
@@ -230,9 +225,7 @@ export function load(now: number): State {
         return {
           ...s,
           invoices: s.invoices.map((i) =>
-            i.status === "terdeteksi"
-              ? { ...i, status: "lunas", paidAt: i.paidAt ?? now, confirmations: CONFIRMATIONS, paidCrypto: i.paidCrypto ?? cryptoAmount(i) }
-              : i,
+            i.status === "terdeteksi" ? { ...i, status: "lunas", paidAt: i.paidAt ?? now, confirmations: CONFIRMATIONS } : i,
           ),
         };
       }
@@ -337,11 +330,9 @@ export function announce(amount: number) {
   window.setTimeout(() => speak(`Pembayaran diterima, ${terbilang(amount)} rupiah`), 600);
 }
 
-export type PaidRecord = { paidAt: number; hash: string; amount: number; age: number };
-export type RelayResult = { status: number; data?: PaidRecord };
+export type RelayResult = { status: number; data?: unknown };
 export const RELAY_TIMEOUT_MS = 4000;
 export const POLL_MS = 1500;
-export const POLL_GRACE_MS = 10_000;
 
 async function relay(path: string, body?: unknown): Promise<RelayResult> {
   const ctl = new AbortController();
@@ -355,12 +346,13 @@ async function relay(path: string, body?: unknown): Promise<RelayResult> {
       signal: ctl.signal,
     });
     const data = (r.headers.get("content-type") ?? "").includes("json") ? await r.json() : undefined;
-    return { status: r.status, data: data && typeof data.hash === "string" ? data : undefined };
+    return { status: r.status, data };
   } finally {
     clearTimeout(t);
   }
 }
 
 export const relayStatus = (key: string) => relay(`status/${key}`);
-export const relayPay = (key: string, inv: Pick<Invoice, "lockUntil" | "amount">, hash: string) =>
-  relay(`pay/${key}`, { lockUntil: inv.lockUntil, amount: inv.amount, hash });
+export const relayLock = (key: string, amount: number, coin: Coin, network: string, ref: number) =>
+  relay(`lock/${key}`, { amount, coin, network, ref, cents: baseCents(amount, coin, ref) });
+export const relayPay = (key: string, hash: string) => relay(`pay/${key}`, { hash });

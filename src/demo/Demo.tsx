@@ -3,6 +3,7 @@ import qrcode from "qrcode-generator";
 import {
   Check,
   ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Eye,
@@ -15,6 +16,7 @@ import {
   WifiOff,
   Share2,
   ShieldCheck,
+  TriangleAlert,
   Volume2,
   X,
   Zap,
@@ -22,25 +24,26 @@ import {
 import {
   BANK,
   COINS,
+  COIN_LIST,
   CONFIRMATIONS,
   CONFIRM_MS,
+  LINK_TTL_MS,
   LOCK_MS,
-  POLL_GRACE_MS,
   POLL_MS,
   SETTLE_MS,
   MAX_AMOUNT,
   MERCHANT,
   MIN_AMOUNT,
+  addressOf,
   announce,
+  baseCents,
   batchFor,
   batchRef,
   clearSaved,
   clock,
   crypto,
-  cryptoAmount,
   dayLabel,
   digits,
-  addressFor,
   decodePay,
   driftRef,
   fakeHash,
@@ -48,12 +51,17 @@ import {
   load,
   longDay,
   newInvoice,
-  newToken,
   nextBatch,
   relayKey,
+  relayLock,
   relayPay,
   relayStatus,
   stageAt,
+  toPaid,
+  toQuote,
+  tokenAmount,
+  type PaidView,
+  type Quote,
   type RelayResult,
   demoRoute,
   guestUrl,
@@ -122,14 +130,13 @@ function Pill({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-[3px] font-mono text-[11px] uppercase tracking-[0.04em] ${cls}`}>{children}</span>;
 }
 
-function statusOf(inv: Invoice, now: number): { tone: Tone; label: string } {
+function statusOf(inv: Invoice): { tone: Tone; label: string } {
   if (inv.status === "lunas") return { tone: "ok", label: "Lunas" };
   if (inv.status === "terdeteksi") return { tone: "info", label: "Menunggu konfirmasi" };
-  if (now >= inv.lockUntil) return { tone: "warn", label: "Kurs kedaluwarsa" };
   return { tone: "wait", label: "Menunggu pembayaran" };
 }
 
-function Qr({ text }: { text: string }) {
+function Qr({ text, label = "QR tagihan" }: { text: string; label?: string }) {
   const cells = useMemo(() => {
     const q = qrcode(0, "M");
     q.addData(text);
@@ -140,7 +147,7 @@ function Qr({ text }: { text: string }) {
     return { n, path: d.join("") };
   }, [text]);
   return (
-    <svg viewBox={`-2 -2 ${cells.n + 4} ${cells.n + 4}`} className="block h-full w-full" shapeRendering="crispEdges" role="img" aria-label="QR tagihan">
+    <svg viewBox={`-2 -2 ${cells.n + 4} ${cells.n + 4}`} className="block h-full w-full" shapeRendering="crispEdges" role="img" aria-label={label} data-qr={text}>
       <rect x={-2} y={-2} width={cells.n + 4} height={cells.n + 4} fill="#fff" />
       <path d={cells.path} fill="#0A2540" />
     </svg>
@@ -168,8 +175,8 @@ function Row({ k, v, mono = true }: { k: string; v: React.ReactNode; mono?: bool
   );
 }
 
-function InvoiceRow({ inv, now, transferred }: { inv: Invoice; now: number; transferred?: boolean }) {
-  const s = statusOf(inv, now);
+function InvoiceRow({ inv, transferred }: { inv: Invoice; transferred?: boolean }) {
+  const s = statusOf(inv);
   return (
     <button onClick={() => go(`tagihan/${inv.id}`)} className="flex w-full items-center gap-3 border-b border-line bg-white px-[13px] py-[11px] text-left last:border-b-0 hover:bg-paper">
       <div className="min-w-0 flex-1">
@@ -229,7 +236,7 @@ function Home({ state, now }: { state: State; now: number }) {
       <Section title="Tagihan terbaru" right={<button onClick={() => go("riwayat")} className="-my-[13px] -mr-2 px-2 py-[13px] text-[12px] text-blue">Lihat semua</button>}>
         <div className="border border-line">
           {state.invoices.slice(0, 6).map((i) => (
-            <InvoiceRow key={i.id} inv={i} now={now} />
+            <InvoiceRow key={i.id} inv={i} />
           ))}
         </div>
       </Section>
@@ -288,7 +295,7 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
       />
       {err && <div className="mt-3 text-[13px] text-[#B42318]">{err}</div>}
       <p className="mt-[21px] text-[12px] leading-relaxed text-mist">
-        Nilai tagihan selalu dalam rupiah. Pembayar memilih stablecoin di halaman tagihan. Anda menerima rupiah penuh ke {BANK} kurang dari 24 jam setelah lunas.
+        Nilai tagihan selalu dalam rupiah. Pembayar memilih stablecoin di halaman tagihan, beserta jaringannya. Anda menerima rupiah penuh ke {BANK} kurang dari 24 jam setelah lunas.
       </p>
       <button type="submit" className="mt-[21px] w-full bg-blue py-[15px] text-[16px] text-white hover:bg-blue-hi">
         Buat tagihan
@@ -328,28 +335,9 @@ function Countdown({ ms }: { ms: number }) {
   );
 }
 
-function InvoiceView({
-  inv,
-  now,
-  update,
-  simulate,
-  toast,
-}: {
-  inv: Invoice;
-  now: number;
-  update: (id: string, patch: Partial<Invoice>) => void;
-  simulate: (id: string) => void;
-  toast: (m: string) => void;
-}) {
-  const s = statusOf(inv, now);
-  const expired = inv.status === "menunggu" && now >= inv.lockUntil;
-  const amt = inv.paidCrypto ?? cryptoAmount(inv);
+function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number; simulate: (id: string) => void; toast: (m: string) => void }) {
+  const s = statusOf(inv);
   const link = payLink(inv);
-  const relock = (patch: Partial<Invoice>) => update(inv.id, { lockUntil: Date.now() + LOCK_MS, token: newToken(), ...patch });
-  const pickCoin = (c: Coin) => {
-    const network = COINS[c].networks[0];
-    relock({ coin: c, network, ref: COINS[c].ref, address: addressFor(inv.id, network) });
-  };
   const copy = () => copyText(link, "Payment link disalin", toast);
   const share = async () => {
     try {
@@ -362,15 +350,17 @@ function InvoiceView({
     <div className="px-[21px] pb-[34px] pt-[13px]">
       <TopBar title={`Tagihan ${inv.id}`} back="" />
       <div className="mt-[13px]">
-        <Pill tone={s.tone}>{s.label}</Pill>
+        <span data-testid="merchant-status">
+          <Pill tone={s.tone}>{s.label}</Pill>
+        </span>
         <div className="mt-[10px] font-mono text-[32px] leading-none tracking-[-0.02em]">{rp(inv.amount)}</div>
         <div className="mt-2 text-[14px] text-mist">{inv.desc}</div>
       </div>
 
       {inv.status === "lunas" && <Paid inv={inv} now={now} />}
 
-      {inv.status === "terdeteksi" && (
-        <div className="mt-[21px] border border-line bg-white p-[21px]">
+      {inv.status === "terdeteksi" && inv.quote && (
+        <div className="mt-[21px] border border-line bg-white p-[21px]" data-testid="merchant-progress">
           <div className="flex items-center gap-2 text-[15px] font-medium">
             <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Transaksi terdeteksi on-chain
           </div>
@@ -383,17 +373,18 @@ function InvoiceView({
           <div className="mt-2 font-mono text-[12px] text-mist">
             Konfirmasi {inv.confirmations ?? 0}/{CONFIRMATIONS}
           </div>
-          <Row k="Diterima" v={crypto(amt, inv.coin)} />
+          <Row k="Diterima" v={crypto(inv.quote)} />
+          <Row k="Jaringan" v={inv.quote.network} />
           <Row k="Hash" v={short(inv.txHash ?? "", 10, 8)} />
         </div>
       )}
 
       {inv.status === "menunggu" && (
         <>
-          <div className={`mx-auto mt-[21px] aspect-square w-[220px] border border-line bg-white p-2 ${expired ? "opacity-25" : ""}`}>
-            <Qr text={link} />
+          <div className="mx-auto mt-[21px] aspect-square w-[220px] border border-line bg-white p-2" data-testid="merchant-qr">
+            <Qr text={link} label="QR link pembayaran" />
           </div>
-          <div className="mt-2 text-center text-[12px] text-mist">Tamu memindai QR dengan wallet atau kamera HP</div>
+          <div className="mt-2 text-center text-[12px] text-mist">Tamu memindai QR dengan kamera HP, lalu memilih cara bayar</div>
 
           <div className="mt-[13px] flex items-center gap-1 border border-line bg-white py-1 pl-3 pr-1">
             <div className="min-w-0 flex-1">
@@ -412,56 +403,18 @@ function InvoiceView({
             </button>
           </div>
 
-          <Section title="Stablecoin">
-            <div className="grid grid-cols-3 gap-px border border-line bg-line">
-              {(Object.keys(COINS) as Coin[]).map((c) => (
-                <button key={c} onClick={() => pickCoin(c)} className={`min-h-11 font-mono text-[14px] ${inv.coin === c ? "bg-ink text-white" : "bg-white hover:bg-paper"}`}>
-                  {c}
-                </button>
-              ))}
-            </div>
-            <div className="mt-[1px] flex flex-wrap gap-x-2">
-              {COINS[inv.coin].networks.map((n) => (
-                <button key={n} onClick={() => relock({ network: n, address: addressFor(inv.id, n) })} className="py-[7px]">
-                  <span className={`block border px-[10px] py-[5px] text-[12px] ${inv.network === n ? "border-blue bg-sky/40 text-blue-hi" : "border-line bg-white"}`}>{n}</span>
-                </button>
-              ))}
+          <Section title="Pembayaran">
+            <div className="border border-line bg-white px-[13px] py-[6px]">
+              <div className="flex items-center gap-2 py-[7px] text-[13px]">
+                <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "2.4s" }} /> Memantau pembayaran tagihan ini
+              </div>
+              <Row k="Anda menerima" v={rp(inv.amount)} />
+              <Row k="Token pilihan pembayar" v={COIN_LIST.join(", ")} />
+              <Row k="Jaringan pilihan pembayar" v={[...new Set(COIN_LIST.flatMap((c) => COINS[c].networks))].join(", ")} />
             </div>
           </Section>
-
-          <Section title="Jumlah yang dibayar tamu">
-            <div className="border border-line bg-white px-[13px] pb-[6px] pt-[13px]">
-              <div className={`font-mono text-[28px] leading-none ${expired ? "text-mist line-through" : ""}`} data-testid="crypto-amount">
-                {crypto(amt, inv.coin)}
-              </div>
-              <div className="mt-1 text-[12px] text-mist">jaringan {inv.network}</div>
-              <div className="mt-2 border-t border-line">
-                <Row k={`Harga Indodax per ${inv.coin}`} v={rpRate(inv.ref)} />
-                <Row k="Spread ARUS" v={`${COINS[inv.coin].spread * 100}%`} />
-                <Row k="Kurs untuk pembayar" v={rpRate(payerRate(inv))} />
-                <Row k="Anda menerima" v={rp(inv.amount)} />
-                <Row k={`Alamat tagihan (${inv.network})`} v={short(inv.address)} />
-              </div>
-            </div>
-          </Section>
-
-          <div className="mt-[13px]">
-            {expired ? (
-              <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px]">
-                <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
-                <p className="mt-1 text-[13px] leading-snug text-[#6B4A00]">
-                  Kurs terkunci sudah lewat 5 menit. Jumlah stablecoin harus dihitung ulang dengan harga Indodax terbaru sebelum tamu membayar.
-                </p>
-                <button onClick={() => relock({ ref: driftRef(inv.coin) })} className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white">
-                  <RefreshCw className="h-4 w-4" /> Hitung ulang kurs
-                </button>
-              </div>
-            ) : (
-              <Countdown ms={inv.lockUntil - now} />
-            )}
-          </div>
           <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
-            Risiko kurs selama terkunci ditanggung ARUS. Lewat 5 menit, kurs dihitung ulang atau dana dikembalikan.
+            Pembayar memilih token dan jaringan sendiri di halaman tagihan. Kurs dikunci 5 menit saat pembayar memilih. Risiko kurs selama terkunci ditanggung ARUS.
           </p>
           <button onClick={() => simulate(inv.id)} className="mx-auto mt-[21px] block px-3 py-2 font-mono text-[11px] text-line hover:text-mist" data-testid="simulate">
             Simulasikan pembayaran
@@ -475,6 +428,7 @@ function InvoiceView({
 function Paid({ inv, now }: { inv: Invoice; now: number }) {
   const b = batchFor(inv.paidAt!);
   const done = now >= b;
+  const q = inv.quote!;
   return (
     <div className="mt-[21px] border border-line bg-white">
       <div className="flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }}>
@@ -491,11 +445,19 @@ function Paid({ inv, now }: { inv: Invoice; now: number }) {
         </div>
       </div>
       <div className="px-[21px] py-[8px]">
-        <Row k="Diterima" v={crypto(inv.paidCrypto ?? cryptoAmount(inv), inv.coin)} />
-        <Row k="Jaringan" v={inv.network} />
-        <Row k="Kurs pembayar" v={rpRate(payerRate(inv))} />
-        <Row k="Hash transaksi" v={<span data-testid="txhash">{short(inv.txHash ?? "", 10, 8)}</span>} />
-        <Row k="Alamat tagihan" v={short(inv.address)} />
+        <Row k="Diterima" v={<span data-testid="merchant-crypto">{crypto(q)}</span>} />
+        <Row k="Token (dipilih pembayar)" v={<span data-testid="merchant-coin">{q.coin}</span>} />
+        <Row k="Jaringan (dipilih pembayar)" v={<span data-testid="merchant-network">{q.network}</span>} />
+        <Row k="Kurs pembayar" v={rpRate(payerRate(q.coin, q.ref))} />
+        <Row
+          k="Hash transaksi"
+          v={
+            <span data-testid="txhash" data-hash={inv.txHash}>
+              {short(inv.txHash ?? "", 10, 8)}
+            </span>
+          }
+        />
+        <Row k="Alamat tagihan" v={<span data-testid="merchant-address" data-address={addressOf(q)}>{short(addressOf(q))}</span>} />
       </div>
       <div className="border-t border-line px-[21px] py-[13px]">
         <div className="flex items-start gap-3 text-[13px]">
@@ -562,7 +524,7 @@ function History({ state, now }: { state: State; now: number }) {
             </div>
             <div className="border border-t-0 border-line">
               {list.map((i) => (
-                <InvoiceRow key={i.id} inv={i} now={now} transferred={done} />
+                <InvoiceRow key={i.id} inv={i} transferred={done} />
               ))}
             </div>
           </Section>
@@ -570,41 +532,6 @@ function History({ state, now }: { state: State; now: number }) {
       })}
     </div>
   );
-}
-
-type Remote = { phase: "checking" | "ready" | "paying" | "paid" | "error" | "expired"; start?: number; hash?: string };
-
-function useRemotePay(inv: Invoice | undefined, enabled: boolean) {
-  const key = enabled && inv ? relayKey(inv) : null;
-  const [r, setR] = useState<Remote>({ phase: key ? "checking" : "ready" });
-  const take = (res: RelayResult) => {
-    if ((res.status === 200 || res.status === 409) && res.data) setR({ phase: "paid", start: Date.now() - res.data.age, hash: res.data.hash });
-    else if (res.status === 404) setR({ phase: "ready" });
-    else if (res.status === 410) setR({ phase: "expired" });
-    else setR({ phase: "error" });
-  };
-  const check = useCallback(async () => {
-    if (!key) return;
-    setR({ phase: "checking" });
-    try {
-      take(await relayStatus(key));
-    } catch {
-      setR({ phase: "error" });
-    }
-  }, [key]);
-  const pay = async () => {
-    if (!key || !inv) return;
-    setR({ phase: "paying" });
-    try {
-      take(await relayPay(key, inv, fakeHash(inv.network)));
-    } catch {
-      setR({ phase: "error" });
-    }
-  };
-  useEffect(() => {
-    check();
-  }, [check]);
-  return { key, r, check, pay };
 }
 
 function useFastNow(on: boolean, now: number) {
@@ -617,30 +544,141 @@ function useFastNow(on: boolean, now: number) {
   return on ? Math.max(t, now) : now;
 }
 
-function PayerPage({
-  inv,
-  local,
-  now,
-  toast,
-  onPanel,
-  onPay,
-  onTop,
-}: {
-  inv?: Invoice;
-  local: boolean;
-  now: number;
-  toast: (m: string) => void;
-  onPanel: () => void;
-  onPay: (inv: Invoice) => Promise<void>;
-  onTop: () => void;
-}) {
-  const remote = useRemotePay(inv, !local);
-  const [busy, setBusy] = useState(false);
-  const paidRemote = remote.r.phase === "paid";
-  const fast = useFastNow(paidRemote || inv?.status === "terdeteksi", now);
+const EXPIRE = "arus-expire";
+type Phase = "checking" | "ready" | "locking" | "paying" | "error";
+type Step = "token" | "network" | "pay";
+const COIN_NAME: Record<Coin, string> = { USDC: "USD Coin", IDRX: "Rupiah stablecoin" };
+const NET_NOTE: Record<string, string> = { Solana: "Alamat base58", Base: "Alamat 0x, jaringan EVM" };
+
+function Steps({ step }: { step: Step }) {
+  const order: Step[] = ["token", "network", "pay"];
+  const at = order.indexOf(step);
+  return (
+    <div className="mt-[21px] grid grid-cols-3 gap-1" data-testid="payer-steps" data-step={step}>
+      {["Token", "Jaringan", "Bayar"].map((l, i) => (
+        <div key={l}>
+          <div className={`h-[3px] ${i <= at ? "bg-blue" : "bg-grid"}`} />
+          <div className={`mt-1 font-mono text-[10px] uppercase tracking-[0.06em] ${i === at ? "text-ink" : "text-mist"}`}>
+            {i + 1} {l}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Choice({ onClick, disabled, title, sub, testid, data }: { onClick: () => void; disabled?: boolean; title: string; sub: string; testid: string; data: Record<string, string> }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="flex min-h-[60px] w-full items-center gap-3 border-b border-line bg-white px-[13px] py-[10px] text-left last:border-b-0 hover:bg-paper disabled:opacity-60"
+      data-testid={testid}
+      {...Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]))}
+    >
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center bg-ink font-mono text-[11px] text-white">{title.slice(0, 2).toUpperCase()}</div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] font-medium">{title}</div>
+        <div className="text-[12px] text-mist">{sub}</div>
+      </div>
+      <ChevronRight className="h-5 w-5 text-mist" />
+    </button>
+  );
+}
+
+function CopyBtn({ text, done, toast, label, testid }: { text: string; done: string; toast: (m: string) => void; label: string; testid: string }) {
+  return (
+    <button onClick={() => copyText(text, done, toast)} aria-label={label} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-blue" data-testid={testid}>
+      <Copy className="h-4 w-4" />
+    </button>
+  );
+}
+
+function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; local: boolean; now: number; toast: (m: string) => void; onPanel: () => void; onTop: () => void }) {
+  const key = inv ? relayKey(inv) : null;
+  const [phase, setPhase] = useState<Phase>(key ? "checking" : "ready");
+  const [paid, setPaid] = useState<PaidView | null>(null);
+  const [coin, setCoin] = useState<Coin | null>(null);
+  const [picked, setPicked] = useState("");
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [step, setStep] = useState<Step>("token");
+  const last = useRef<() => void>(() => {});
+  const fast = useFastNow(!!paid, now);
+
+  const takePaid = (r: RelayResult) => {
+    const v = (r.status === 200 || r.status === 409) && toPaid(r.data, Date.now());
+    if (!v) return false;
+    setPaid(v);
+    setPhase("ready");
+    onTop();
+    return true;
+  };
+
+  const check = useCallback(async () => {
+    if (!key) return;
+    last.current = check;
+    setPhase("checking");
+    try {
+      const r = await relayStatus(key);
+      if (r.status === 404) setPhase("ready");
+      else if (!takePaid(r)) setPhase("error");
+    } catch {
+      setPhase("error");
+    }
+  }, [key]);
+
   useEffect(() => {
-    if (paidRemote) onTop();
-  }, [paidRemote, onTop]);
+    check();
+  }, [check]);
+
+  useEffect(() => {
+    const on = () => setQuote((q) => q && { ...q, lockUntil: Date.now() });
+    window.addEventListener(EXPIRE, on);
+    return () => window.removeEventListener(EXPIRE, on);
+  }, []);
+
+  const lock = async (c: Coin, network: string) => {
+    if (!key || !inv) return;
+    last.current = () => lock(c, network);
+    setPicked(network);
+    setPhase("locking");
+    try {
+      const r = await relayLock(key, inv.amount, c, network, driftRef(c));
+      const q = r.status === 200 && toQuote(r.data, Date.now());
+      if (q) {
+        setQuote(q);
+        setStep("pay");
+        setPhase("ready");
+        onTop();
+      } else if (!takePaid(r)) setPhase("error");
+    } catch {
+      setPhase("error");
+    }
+  };
+
+  const pay = async () => {
+    if (!key || !quote) return;
+    last.current = pay;
+    unlockSound();
+    setPhase("paying");
+    try {
+      const r = await relayPay(key, fakeHash(quote.network));
+      if (takePaid(r)) return;
+      if (r.status === 410) {
+        setQuote({ ...quote, lockUntil: Date.now() });
+        setPhase("ready");
+        toast("Kurs kedaluwarsa. Hitung ulang kurs dulu.");
+      } else setPhase("error");
+    } catch {
+      setPhase("error");
+    }
+  };
+
+  const change = () => {
+    setQuote(null);
+    setCoin(null);
+    setStep("token");
+  };
 
   const head = (
     <header className="flex items-center justify-between bg-white px-[21px] py-[11px]">
@@ -667,56 +705,217 @@ function PayerPage({
       </>
     );
 
-  const view: Invoice = paidRemote
-    ? { ...inv, ...stageAt(remote.r.start!, fast), txHash: remote.r.hash, paidAt: remote.r.start! + SETTLE_MS, paidCrypto: cryptoAmount(inv) }
-    : inv;
-  const amt = view.paidCrypto ?? cryptoAmount(view);
-  const expired = view.status === "menunggu" && (now >= view.lockUntil || remote.r.phase === "expired");
-  const hashRow = (
+  const hashRow = (h: string) => (
     <Row
       k="Hash transaksi"
       v={
-        <span data-testid="payer-hash" data-hash={view.txHash}>
-          {short(view.txHash ?? "", 10, 8)}
+        <span data-testid="payer-hash" data-hash={h}>
+          {short(h, 10, 8)}
         </span>
       }
     />
   );
 
-  const payLocal = async () => {
-    setBusy(true);
-    try {
-      await onPay(inv);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  let action: React.ReactNode = null;
-  if (local) {
-    action = (
-      <PayButton onClick={payLocal} disabled={busy}>
-        {busy ? "Mengirim..." : "Bayar dengan wallet (simulasi)"}
-      </PayButton>
-    );
-  } else if (remote.key) {
-    const ph = remote.r.phase;
-    action =
-      ph === "error" ? (
-        <div className="mt-[13px] border border-[#F1C4C0] bg-[#FEF3F2] p-[13px]" data-testid="payer-offline">
-          <div className="flex items-center gap-2 text-[14px] font-medium text-[#B42318]">
-            <WifiOff className="h-4 w-4" /> Tidak tersambung ke server demo
+  let content: React.ReactNode;
+  if (paid) {
+    const st = stageAt(paid.start, fast);
+    const q = paid.quote;
+    content =
+      st.status === "lunas" ? (
+        <div className="mt-[21px] border border-line bg-white" data-testid="payer-paid">
+          <div className="flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center text-white" style={{ background: TOSCA_DEEP }}>
+              <Check className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="text-[18px] font-medium" style={{ color: TOSCA_DEEP }}>
+                Lunas
+              </div>
+              <div className="text-[13px] text-mist">
+                {crypto(q)} diterima, {clock(paid.start + SETTLE_MS)} WIB
+              </div>
+            </div>
           </div>
-          <p className="mt-1 text-[13px] leading-snug text-[#7A271A]">Periksa sinyal, lalu coba lagi. Belum ada pembayaran yang terkirim dari layar ini kecuali status berubah jadi lunas.</p>
-          <button onClick={remote.check} className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white" data-testid="payer-retry">
-            <RefreshCw className="h-4 w-4" /> Coba lagi
-          </button>
+          <div className="px-[21px] py-[8px]">
+            <Row k="Nominal" v={<span data-testid="payer-paid-amount">{rp(inv.amount)}</span>} />
+            <Row k="Dibayar" v={<span data-testid="payer-paid-crypto">{crypto(q)}</span>} />
+            <Row k="Jaringan" v={q.network} />
+            <Row k="Alamat tujuan" v={short(addressOf(q))} />
+            {hashRow(paid.hash)}
+          </div>
         </div>
       ) : (
-        <PayButton onClick={remote.pay} disabled={ph !== "ready"}>
-          {ph === "checking" ? "Memeriksa status..." : ph === "paying" ? "Mengirim..." : "Bayar dengan wallet (simulasi)"}
-        </PayButton>
+        <div className="mt-[21px] border border-line bg-white p-[21px]" data-testid="payer-progress">
+          <div className="flex items-center gap-2 text-[15px] font-medium">
+            <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Transaksi terdeteksi on-chain
+          </div>
+          <div className="mt-[13px] flex gap-1">
+            {Array.from({ length: CONFIRMATIONS }, (_, k) => (
+              <div key={k} className={`h-[6px] flex-1 ${k < st.confirmations ? "bg-blue" : "bg-grid"}`} />
+            ))}
+          </div>
+          <div className="mt-2 font-mono text-[12px] text-mist">
+            Konfirmasi {st.confirmations}/{CONFIRMATIONS}
+          </div>
+          <Row k="Dikirim" v={crypto(q)} />
+          {hashRow(paid.hash)}
+        </div>
       );
+  } else if (phase === "checking") {
+    content = (
+      <div className="mt-[21px] flex items-center gap-2 text-[14px] text-mist" data-testid="payer-checking">
+        <RefreshCw className="h-4 w-4 animate-spin" /> Memeriksa status tagihan...
+      </div>
+    );
+  } else if (phase === "error") {
+    content = (
+      <div className="mt-[21px] border border-[#F1C4C0] bg-[#FEF3F2] p-[13px]" data-testid="payer-offline">
+        <div className="flex items-center gap-2 text-[14px] font-medium text-[#B42318]">
+          <WifiOff className="h-4 w-4" /> Tidak tersambung ke server demo
+        </div>
+        <p className="mt-1 text-[13px] leading-snug text-[#7A271A]">Periksa sinyal, lalu coba lagi. Belum ada pembayaran yang terkirim dari layar ini kecuali status berubah jadi lunas.</p>
+        <button onClick={() => last.current()} className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white" data-testid="payer-retry">
+          <RefreshCw className="h-4 w-4" /> Coba lagi
+        </button>
+      </div>
+    );
+  } else if (step === "token" || !coin) {
+    content = (
+      <>
+        <Steps step="token" />
+        <h2 className="mt-[21px] text-[17px] font-medium">Pilih token</h2>
+        <p className="mt-1 text-[13px] leading-snug text-mist">Dua langkah: token yang Anda kirim, lalu jaringan yang membawanya. Kirim token hanya di jaringan yang Anda pilih.</p>
+        <div className="mt-[13px] border border-line">
+          {COIN_LIST.map((c) => (
+            <Choice
+              key={c}
+              title={c}
+              sub={`${COIN_NAME[c]}, ${COINS[c].networks.length} jaringan`}
+              testid="pick-coin"
+              data={{ coin: c }}
+              onClick={() => {
+                setCoin(c);
+                setStep("network");
+              }}
+            />
+          ))}
+        </div>
+      </>
+    );
+  } else if (step === "network" || !quote) {
+    content = (
+      <>
+        <Steps step="network" />
+        <button onClick={change} className="-ml-3 mt-[13px] flex min-h-11 items-center gap-1 pl-2 pr-3 text-[13px] text-blue" data-testid="payer-change-token">
+          <ChevronLeft className="h-5 w-5" /> Ganti token ({coin})
+        </button>
+        <h2 className="mt-1 text-[17px] font-medium">Pilih jaringan untuk {coin}</h2>
+        <p className="mt-1 text-[13px] leading-snug text-mist">Kurs dikunci 5 menit setelah Anda memilih jaringan.</p>
+        <div className="mt-[13px] border border-line">
+          {COINS[coin].networks.map((n) => (
+            <Choice
+              key={n}
+              title={n}
+              sub={phase === "locking" && picked === n ? "Mengunci kurs..." : `${NET_NOTE[n] ?? n}. Biaya jaringan dari wallet Anda`}
+              testid="pick-network"
+              data={{ network: n }}
+              disabled={phase === "locking"}
+              onClick={() => lock(coin, n)}
+            />
+          ))}
+        </div>
+      </>
+    );
+  } else {
+    const q = quote;
+    const address = addressOf(q);
+    const expired = now >= q.lockUntil;
+    const full = baseCents(inv.amount, q.coin, q.ref);
+    content = (
+      <>
+        <Steps step="pay" />
+        <h2 className="mt-[21px] text-[17px] font-medium">Pembayaran</h2>
+        <div className="mt-[10px] flex gap-2 border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-warning">
+          <TriangleAlert className="mt-[1px] h-4 w-4 shrink-0 text-[#8A5A00]" />
+          <span>
+            Kirim hanya <b>{q.coin}</b> di jaringan <b>{q.network}</b>. Token atau jaringan yang salah bisa membuat dana hilang.
+          </span>
+        </div>
+
+        <div className="mt-[13px] border border-line bg-white px-[13px] pb-[6px] pt-[13px]">
+          <div className="text-[12px] text-mist">Kirim tepat</div>
+          <div className="mt-1 flex items-center gap-1">
+            <div className={`min-w-0 flex-1 font-mono text-[28px] leading-none ${expired ? "text-mist line-through" : ""}`} data-testid="payer-crypto" data-cents={q.cents}>
+              {crypto(q)}
+            </div>
+            <CopyBtn text={(q.cents / 100).toFixed(2)} done="Jumlah disalin" toast={toast} label="Salin jumlah" testid="copy-amount" />
+          </div>
+          <div className="mt-2 border-t border-line">
+            <Row k="Token" v={<span data-testid="payer-coin">{q.coin}</span>} />
+            <Row k="Jaringan" v={<span data-testid="payer-network">{q.network}</span>} />
+          </div>
+          <div className="border-t border-line pb-[7px] pt-[13px]">
+            <div className={`mx-auto aspect-square w-[180px] border border-line bg-white p-1 ${expired ? "opacity-25" : ""}`} data-testid="payer-qr">
+              <Qr text={address} label="QR alamat wallet" />
+            </div>
+            <div className="mt-[13px] text-[13px] text-mist">Kirim ke alamat ini ({q.network})</div>
+            <div className="mt-1 flex items-center gap-1">
+              <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="payer-address">
+                {address}
+              </span>
+              <CopyBtn text={address} done="Alamat disalin" toast={toast} label="Salin alamat" testid="copy-address" />
+            </div>
+            <p className="mt-2 text-[12px] leading-snug text-mist">Alamat ini melayani beberapa tagihan. Jumlah persis di atas menjadi penanda tagihan Anda, jadi kirim tanpa dibulatkan.</p>
+          </div>
+        </div>
+
+        <div className="mt-[13px] border border-[#F1C4C0] bg-[#FEF3F2] p-[13px] text-[12px] leading-snug text-[#7A271A]" data-testid="wrong-network">
+          Jangan kirim lewat jaringan selain {q.network}. Dana yang dikirim lewat jaringan lain tidak terpantau di tagihan ini dan bisa hilang.
+        </div>
+
+        <div className="mt-[13px]">
+          {expired ? (
+            <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
+              <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
+              Jangan kirim dengan jumlah ini. Hitung ulang kurs untuk mendapat jumlah baru.
+              <button
+                onClick={() => lock(q.coin, q.network)}
+                disabled={phase === "locking"}
+                className="mt-[13px] flex w-full items-center justify-center gap-2 bg-ink py-[12px] text-[15px] text-white disabled:opacity-60"
+                data-testid="payer-recalc"
+              >
+                <RefreshCw className="h-4 w-4" /> {phase === "locking" ? "Menghitung..." : "Hitung ulang kurs"}
+              </button>
+            </div>
+          ) : (
+            <>
+              <Countdown ms={q.lockUntil - now} />
+              <PayButton onClick={pay} disabled={phase !== "ready"}>
+                {phase === "paying" ? "Mengirim..." : "Bayar dengan wallet (simulasi)"}
+              </PayButton>
+            </>
+          )}
+          <button onClick={change} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 border border-line bg-white text-[14px] text-blue" data-testid="payer-change">
+            <ChevronLeft className="h-4 w-4" /> Ganti token/jaringan
+          </button>
+        </div>
+
+        <Section title="Rincian kurs terkunci">
+          <div className="border border-line bg-white px-[13px] py-[6px]" data-testid="payer-breakdown">
+            <Row k={`Harga Indodax per ${q.coin}`} v={rpRate(q.ref)} />
+            <Row k="Spread ARUS" v={`${COINS[q.coin].spread * 100}%`} />
+            <Row k="Kurs untuk pembayar" v={rpRate(payerRate(q.coin, q.ref))} />
+            <Row k="Nominal tagihan" v={rp(inv.amount)} />
+            <Row k="Hasil konversi" v={`${tokenAmount(full)} ${q.coin}`} />
+            {full !== q.cents && <Row k="Penyesuaian jumlah unik" v={<span data-testid="payer-unique">-{tokenAmount(full - q.cents)} {q.coin}</span>} />}
+            <Row k="Total dikirim" v={crypto(q)} />
+          </div>
+        </Section>
+        <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
+          Kirim dari wallet kripto atau akun Indodax. Merchant menerima {rp(inv.amount)} penuh. Risiko kurs selama terkunci dan selisih jumlah unik ditanggung ARUS.
+        </p>
+      </>
+    );
   }
 
   return (
@@ -729,97 +928,16 @@ function PayerPage({
           </button>
         )}
         <div className="mt-[13px] text-[13px] text-mist">Bayar ke</div>
-        <h1 className="text-[22px] font-medium leading-tight">{MERCHANT.name}</h1>
+        <h1 className="text-[22px] font-medium leading-tight" data-testid="payer-merchant">
+          {MERCHANT.name}
+        </h1>
         <div className="mt-[13px] font-mono text-[32px] leading-none tracking-[-0.02em]" data-testid="payer-amount">
           {rp(inv.amount)}
         </div>
-        <div className="mt-2 text-[14px] text-mist">
+        <div className="mt-2 text-[14px] text-mist" data-testid="payer-desc">
           {inv.desc} <span className="font-mono text-[12px]">{inv.id}</span>
         </div>
-
-        {view.status === "lunas" ? (
-          <div className="mt-[21px] border border-line bg-white" data-testid="payer-paid">
-            <div className="flex items-center gap-3 p-[21px]" style={{ background: "#E3F6F3" }}>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center text-white" style={{ background: TOSCA_DEEP }}>
-                <Check className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="text-[18px] font-medium" style={{ color: TOSCA_DEEP }}>
-                  Lunas
-                </div>
-                <div className="text-[13px] text-mist">
-                  {crypto(amt, view.coin)} diterima, {clock(view.paidAt!)} WIB
-                </div>
-              </div>
-            </div>
-            <div className="px-[21px] py-[8px]">
-              <Row k="Nominal" v={<span data-testid="payer-paid-amount">{rp(inv.amount)}</span>} />
-              <Row k="Dibayar" v={crypto(amt, view.coin)} />
-              <Row k="Jaringan" v={view.network} />
-              {hashRow}
-            </div>
-          </div>
-        ) : view.status === "terdeteksi" ? (
-          <div className="mt-[21px] border border-line bg-white p-[21px]" data-testid="payer-progress">
-            <div className="flex items-center gap-2 text-[15px] font-medium">
-              <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "1.6s" }} /> Transaksi terdeteksi on-chain
-            </div>
-            <div className="mt-[13px] flex gap-1">
-              {Array.from({ length: CONFIRMATIONS }, (_, k) => (
-                <div key={k} className={`h-[6px] flex-1 ${k < (view.confirmations ?? 0) ? "bg-blue" : "bg-grid"}`} />
-              ))}
-            </div>
-            <div className="mt-2 font-mono text-[12px] text-mist">
-              Konfirmasi {view.confirmations ?? 0}/{CONFIRMATIONS}
-            </div>
-            <Row k="Dikirim" v={crypto(amt, view.coin)} />
-            {hashRow}
-          </div>
-        ) : (
-          <>
-            <div className={`mx-auto mt-[21px] aspect-square w-[200px] border border-line bg-white p-2 ${expired ? "opacity-25" : ""}`}>
-              <Qr text={payLink(inv)} />
-            </div>
-            <div className="mt-[21px] border border-line bg-white px-[13px] pb-[6px] pt-[13px]">
-              <div className="text-[12px] text-mist">Kirim tepat</div>
-              <div className={`mt-1 font-mono text-[28px] leading-none ${expired ? "text-mist line-through" : ""}`} data-testid="payer-crypto">
-                {crypto(amt, inv.coin)}
-              </div>
-              <div className="mt-2 border-t border-line">
-                <Row k="Koin" v={inv.coin} />
-                <Row k="Jaringan" v={inv.network} />
-                <Row k="Kurs" v={`${rpRate(payerRate(inv))} per ${inv.coin}`} />
-              </div>
-              <div className="border-t border-line py-[7px]">
-                <div className="text-[13px] text-mist">Alamat tujuan ({inv.network})</div>
-                <div className="mt-1 flex items-center gap-1">
-                  <span className="min-w-0 flex-1 break-all font-mono text-[12px] leading-snug" data-testid="payer-address">
-                    {inv.address}
-                  </span>
-                  <button onClick={() => copyText(inv.address, "Alamat disalin", toast)} aria-label="Salin alamat" className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-blue">
-                    <Copy className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="mt-[13px]">
-              {expired ? (
-                <div className="border border-[#E8C46A] bg-[#FFF8E6] p-[13px] text-[13px] leading-snug text-[#6B4A00]" data-testid="payer-expired">
-                  <div className="text-[14px] font-medium text-[#8A5A00]">Kurs kedaluwarsa</div>
-                  Jangan kirim dengan jumlah ini. Minta merchant hitung ulang kurs, lalu pindai QR barunya.
-                </div>
-              ) : (
-                <>
-                  <Countdown ms={inv.lockUntil - now} />
-                  {action}
-                </>
-              )}
-            </div>
-            <p className="mt-[13px] text-[11px] leading-relaxed text-mist">
-              Kirim dari wallet kripto atau akun Indodax. Merchant menerima {rp(inv.amount)} penuh. Risiko kurs selama terkunci ditanggung ARUS.
-            </p>
-          </>
-        )}
+        {content}
       </div>
     </>
   );
@@ -843,7 +961,7 @@ function PaidOverlay({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
       <div className="mt-2 font-mono text-[34px] leading-none">{rp(inv.amount)}</div>
       <div className="mt-3 text-[14px] opacity-90">{inv.desc}</div>
       <div className="mt-1 font-mono text-[12px] opacity-80">
-        {crypto(inv.paidCrypto ?? cryptoAmount(inv), inv.coin)} via {inv.network}
+        {inv.quote && `${crypto(inv.quote)} via ${inv.quote.network}`}
       </div>
       <button className="mt-[34px] border border-white/70 px-[34px] py-[10px] text-[15px]">Tutup</button>
     </div>
@@ -922,15 +1040,15 @@ export default function Demo() {
 
   const running = useRef(new Set<string>());
   const runPayment = useCallback(
-    (id: string, start: number, hash: string) => {
+    (id: string, v: PaidView) => {
       const inv = stateRef.current.invoices.find((i) => i.id === id);
       if (!inv || inv.status !== "menunggu" || running.current.has(id)) return false;
       running.current.add(id);
-      const at = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, Math.max(0, start + ms - Date.now())));
-      update(id, { status: "terdeteksi", confirmations: stageAt(start, Date.now()).confirmations, txHash: hash, paidCrypto: cryptoAmount(inv) });
+      const at = (ms: number, fn: () => void) => timers.current.push(window.setTimeout(fn, Math.max(0, v.start + ms - Date.now())));
+      update(id, { status: "terdeteksi", confirmations: stageAt(v.start, Date.now()).confirmations, txHash: v.hash, quote: v.quote });
       for (let k = 1; k <= CONFIRMATIONS; k++) at(CONFIRM_MS * k, () => update(id, { confirmations: k }));
       at(SETTLE_MS, () => {
-        update(id, { status: "lunas", confirmations: CONFIRMATIONS, paidAt: Date.now() });
+        update(id, { status: "lunas", confirmations: CONFIRMATIONS, paidAt: v.start + SETTLE_MS });
         setOverlay(id);
         announce(inv.amount);
       });
@@ -940,39 +1058,21 @@ export default function Demo() {
   );
 
   const simulate = useCallback(
-    (id?: string) => {
+    async (id?: string) => {
       const s = stateRef.current;
       const inv = id ? s.invoices.find((i) => i.id === id) : s.invoices.find((i) => i.status === "menunggu");
       if (!inv) return setMsg("Buat tagihan baru dulu.");
       if (inv.status !== "menunggu") return setMsg("Tagihan ini sudah dibayar.");
-      if (Date.now() >= inv.lockUntil) {
-        go(`tagihan/${inv.id}`);
-        return setMsg("Kurs kedaluwarsa. Hitung ulang kurs dulu.");
-      }
       unlockSound();
       go(`tagihan/${inv.id}`);
-      const hash = fakeHash(inv.network);
       const key = relayKey(inv);
-      if (key) relayPay(key, inv, hash).catch(() => {});
-      runPayment(inv.id, Date.now(), hash);
-    },
-    [runPayment],
-  );
-
-  const payAsGuest = useCallback(
-    async (inv: Invoice) => {
-      if (Date.now() >= inv.lockUntil) return setMsg("Kurs kedaluwarsa. Minta merchant hitung ulang kurs.");
-      unlockSound();
-      const hash = fakeHash(inv.network);
-      const key = relayKey(inv);
-      if (key) {
-        try {
-          const r = await relayPay(key, inv, hash);
-          if ((r.status === 200 || r.status === 409) && r.data) return void runPayment(inv.id, Date.now() - r.data.age, r.data.hash);
-          if (r.status === 410) return setMsg("Kurs kedaluwarsa. Minta merchant hitung ulang kurs.");
-        } catch {}
-      }
-      runPayment(inv.id, Date.now(), hash);
+      try {
+        const l = await relayLock(key, inv.amount, "USDC", "Base", driftRef("USDC"));
+        const r = l.status === 200 ? await relayPay(key, fakeHash("Base")) : l;
+        const v = (r.status === 200 || r.status === 409) && toPaid(r.data, Date.now());
+        if (v) return void runPayment(inv.id, v);
+      } catch {}
+      setMsg("Server demo tidak tersambung.");
     },
     [runPayment],
   );
@@ -987,18 +1087,17 @@ export default function Demo() {
       const [scr, prm] = routeRef.current.split("/");
       const t = Date.now();
       const all = stateRef.current.invoices;
-      const list = (scr === "tagihan" ? all.filter((i) => i.id === prm) : scr === "" ? all.slice(0, 6) : []).filter(
-        (i) => i.status === "menunggu" && i.token && t < i.lockUntil + POLL_GRACE_MS,
+      const list = (scr === "tagihan" || scr === "customer" ? all.filter((i) => i.id === prm) : scr === "" ? all.slice(0, 6) : []).filter(
+        (i) => i.status === "menunggu" && t < i.createdAt + LINK_TTL_MS,
       );
       if (!list.length) return;
       busy = true;
       try {
         const ok = await Promise.all(
           list.map(async (inv) => {
-            const key = relayKey(inv)!;
-            const r = await relayStatus(key);
-            const cur = stateRef.current.invoices.find((i) => i.id === inv.id);
-            if (r.status === 200 && r.data && cur && relayKey(cur) === key) runPayment(inv.id, Date.now() - r.data.age, r.data.hash);
+            const r = await relayStatus(relayKey(inv));
+            const v = r.status === 200 && toPaid(r.data, Date.now());
+            if (v) runPayment(inv.id, v);
             return r.status === 200 || r.status === 404;
           }),
         );
@@ -1035,12 +1134,12 @@ export default function Demo() {
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === "p" || e.key === "P") simulate(current?.id);
+      if ((e.key === "p" || e.key === "P") && screen !== "customer") simulate(current?.id);
       if (e.key === "d" || e.key === "D") setSheet((v) => !v);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [simulate, current?.id]);
+  }, [simulate, current?.id, screen]);
 
   const create = (amount: number, desc: string) => {
     const seq = state.seq + 1;
@@ -1071,17 +1170,10 @@ export default function Demo() {
         nav(guestUrl(inv));
       },
     },
-    { icon: Zap, label: "Simulasikan pembayaran", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) },
-    {
-      icon: Clock,
-      label: "Habiskan kurs terkunci sekarang",
-      run: () => {
-        const inv = current?.status === "menunggu" ? current : state.invoices.find((i) => i.status === "menunggu");
-        if (!inv) return setMsg("Tidak ada tagihan yang menunggu.");
-        update(inv.id, { lockUntil: Date.now() });
-        go(`tagihan/${inv.id}`);
-      },
-    },
+    ...(payer ? [] : [{ icon: Zap, label: "Simulasikan pembayaran", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) }]),
+    ...(payer
+      ? [{ icon: Clock, label: "Habiskan kurs terkunci sekarang", run: () => window.dispatchEvent(new Event(EXPIRE)) }]
+      : []),
     {
       icon: Volume2,
       label: "Tes suara notifikasi",
@@ -1097,8 +1189,8 @@ export default function Demo() {
   if (screen === "baru") body = <NewInvoice onCreate={create} />;
   else if (screen === "riwayat") body = <History state={state} now={now} />;
   else if (payer)
-    body = <PayerPage key={route} inv={payer.inv} local={payer.local} now={now} toast={setMsg} onPanel={() => setSheet(true)} onPay={payAsGuest} onTop={toTop} />;
-  else if (screen === "tagihan" && current) body = <InvoiceView inv={current} now={now} update={update} simulate={simulate} toast={setMsg} />;
+    body = <PayerPage key={route} inv={payer.inv} local={payer.local} now={now} toast={setMsg} onPanel={() => setSheet(true)} onTop={toTop} />;
+  else if (screen === "tagihan" && current) body = <InvoiceView inv={current} now={now} simulate={simulate} toast={setMsg} />;
   else body = <Home state={state} now={now} />;
 
   const tab = screen === "riwayat" ? "riwayat" : screen === "baru" ? "baru" : screen === "" ? "home" : "";
