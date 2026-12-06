@@ -135,7 +135,8 @@ describe("relay pay and status", () => {
     await s.lock();
     for (const b of [{ method: "bank" }, { method: "pakd" }, { method: "pakd", exchange: "Binance" }, { method: "wallet", exchange: "Tokocrypto" }])
       expect((await s.pay(KEY, b)).status).toBe(400);
-    expect((await s.pay(KEY, { method: "pakd", exchange: "Tokocrypto" })).status).toBe(200);
+    expect((await s.pay(KEY, { method: "pakd", exchange: "Tokocrypto" })).status).toBe(400);
+    expect((await s.pay(KEY, { method: "pakd", exchange: "Indodax" })).status).toBe(200);
   });
   test("the latest lock is what gets paid when the payer changed coin first", async () => {
     const s = setup();

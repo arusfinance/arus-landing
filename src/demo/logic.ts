@@ -1,7 +1,8 @@
 export type Coin = "USDC" | "IDRX";
 export type Status = "menunggu" | "terdeteksi" | "lunas";
 
-export const EXCHANGES = ["Indodax", "Tokocrypto"] as const;
+export const EXCHANGES = ["Indodax"] as const;
+export const SOON_EXCHANGES = ["Tokocrypto", "Pintu"] as const;
 export type Exchange = (typeof EXCHANGES)[number];
 export type Via = { method: "wallet" } | { method: "pakd"; exchange: Exchange };
 
@@ -224,7 +225,7 @@ export function seed(now: number): State {
     [600_000, "Antar jemput bandara", "USDC", "Base", 22 * 60 * m, W],
     [4_500_000, "Sewa villa 3 malam", "USDC", "Solana", 19 * 60 * m, { method: "pakd", exchange: "Indodax" }],
     [750_000, "Kelas memasak Bali", "IDRX", "Base", 5 * 60 * m, W],
-    [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m, { method: "pakd", exchange: "Tokocrypto" }],
+    [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m, { method: "wallet" }],
     [350_000, "Sarapan dan spa", "IDRX", "Solana", 100 * m, W],
     [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDC", "Solana", 25 * m, { method: "pakd", exchange: "Indodax" }],
   ];

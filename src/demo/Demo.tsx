@@ -47,6 +47,7 @@ import {
   decodePay,
   driftRef,
   EXCHANGES,
+  SOON_EXCHANGES,
   paidFrom,
   type Via,
   fakeHash,
@@ -821,6 +822,9 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
         <div className="mt-2 border border-line">
           {EXCHANGES.map((e) => (
             <Choice key={e} title={e} sub="Saldo stablecoin di akun Anda" testid="pick-source" data={{ source: e }} onClick={() => pick({ method: "pakd", exchange: e })} />
+          ))}
+          {SOON_EXCHANGES.map((e) => (
+            <Choice key={e} title={e} sub="Segera tersedia" testid="pick-source-soon" data={{ source: e }} disabled onClick={() => {}} />
           ))}
         </div>
         <p className="mt-[13px] text-[12px] leading-snug text-mist" data-testid="pakd-help">

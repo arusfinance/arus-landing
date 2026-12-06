@@ -5,6 +5,7 @@ import {
   COINS,
   decodePay,
   EXCHANGES,
+  SOON_EXCHANGES,
   paidFrom,
   parseVia,
   demoRoute,
@@ -104,14 +105,15 @@ describe("relay answers", () => {
   test("toPaid reads where the payer paid from, old records count as wallet", () => {
     const rec = { ...lock, hash: "a".repeat(64), age: 0 };
     expect(toPaid(rec, NOW)!.via).toEqual({ method: "wallet" });
-    expect(toPaid({ ...rec, method: "pakd", exchange: "Tokocrypto" }, NOW)!.via).toEqual({ method: "pakd", exchange: "Tokocrypto" });
+    expect(toPaid({ ...rec, method: "pakd", exchange: "Tokocrypto" }, NOW)).toBeNull();
     expect(toPaid({ ...rec, method: "pakd", exchange: "Binance" }, NOW)).toBeNull();
   });
 });
 
 describe("pay source", () => {
-  test("exchanges are Indodax and Tokocrypto", () => {
-    expect(EXCHANGES).toEqual(["Indodax", "Tokocrypto"]);
+  test("only Indodax is available, Tokocrypto and Pintu are coming soon", () => {
+    expect(EXCHANGES).toEqual(["Indodax"]);
+    expect(SOON_EXCHANGES).toEqual(["Tokocrypto", "Pintu"]);
   });
   test("parseVia accepts wallet, pakd with a listed exchange, and no method as wallet", () => {
     expect(parseVia({})).toEqual({ method: "wallet" });
