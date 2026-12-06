@@ -4,6 +4,9 @@ import {
   baseCents,
   COINS,
   decodePay,
+  EXCHANGES,
+  paidFrom,
+  parseVia,
   demoRoute,
   encodePay,
   fakeHash,
@@ -95,8 +98,44 @@ describe("relay answers", () => {
   });
   test("toPaid carries the payer's choice, hash and start time", () => {
     const p = toPaid({ ...lock, lockUntil: NOW + 1, paidAt: NOW - 5000, hash: "a".repeat(64), age: 2000 }, NOW);
-    expect(p).toEqual({ start: NOW - 2000, hash: "a".repeat(64), quote: { coin: "USDC", network: "Base", ref: 16_000, slot: 1, cents: 12_625, lockUntil: NOW - 2000 } });
+    expect(p).toEqual({ start: NOW - 2000, hash: "a".repeat(64), quote: { coin: "USDC", network: "Base", ref: 16_000, slot: 1, cents: 12_625, lockUntil: NOW - 2000 }, via: { method: "wallet" } });
     expect(toPaid({ ...lock, age: 1 }, NOW)).toBeNull();
+  });
+  test("toPaid reads where the payer paid from, old records count as wallet", () => {
+    const rec = { ...lock, hash: "a".repeat(64), age: 0 };
+    expect(toPaid(rec, NOW)!.via).toEqual({ method: "wallet" });
+    expect(toPaid({ ...rec, method: "pakd", exchange: "Tokocrypto" }, NOW)!.via).toEqual({ method: "pakd", exchange: "Tokocrypto" });
+    expect(toPaid({ ...rec, method: "pakd", exchange: "Binance" }, NOW)).toBeNull();
+  });
+});
+
+describe("pay source", () => {
+  test("exchanges are Indodax and Tokocrypto", () => {
+    expect(EXCHANGES).toEqual(["Indodax", "Tokocrypto"]);
+  });
+  test("parseVia accepts wallet, pakd with a listed exchange, and no method as wallet", () => {
+    expect(parseVia({})).toEqual({ method: "wallet" });
+    expect(parseVia({ method: "wallet" })).toEqual({ method: "wallet" });
+    expect(parseVia({ method: "pakd", exchange: "Indodax" })).toEqual({ method: "pakd", exchange: "Indodax" });
+  });
+  test("parseVia rejects unknown methods, missing or unknown exchanges, and an exchange on a wallet payment", () => {
+    for (const b of [
+      { method: "bank" },
+      { method: "pakd" },
+      { method: "pakd", exchange: "Binance" },
+      { method: "pakd", exchange: "indodax" },
+      { method: "wallet", exchange: "Indodax" },
+      { exchange: "Indodax" },
+      { method: 1 },
+      { method: "toString" },
+      { method: "pakd", exchange: "toString" },
+    ])
+      expect(parseVia(b)).toBeNull();
+  });
+  test("paidFrom names the exchange or the wallet", () => {
+    expect(paidFrom({ method: "pakd", exchange: "Indodax" })).toBe("Dibayar dari Indodax");
+    expect(paidFrom({ method: "wallet" })).toBe("Dibayar dari wallet");
+    expect(paidFrom(undefined)).toBe("Dibayar dari wallet");
   });
 });
 
@@ -175,7 +214,13 @@ describe("seed", () => {
       expect(i.status).toBe("lunas");
       expect(COINS[i.quote!.coin].networks).toContain(i.quote!.network);
       expect(HASH_RE.test(i.txHash!)).toBe(true);
+      expect(parseVia(i.via ?? {})).toEqual(i.via!);
     }
+  });
+  test("paid history shows both wallet and exchange payments", () => {
+    const methods = new Set(seed(NOW).invoices.map((i) => paidFrom(i.via)));
+    expect(methods.has("Dibayar dari wallet")).toBe(true);
+    expect(methods.has("Dibayar dari Indodax")).toBe(true);
   });
 });
 

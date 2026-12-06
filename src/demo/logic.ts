@@ -1,6 +1,10 @@
 export type Coin = "USDC" | "IDRX";
 export type Status = "menunggu" | "terdeteksi" | "lunas";
 
+export const EXCHANGES = ["Indodax", "Tokocrypto"] as const;
+export type Exchange = (typeof EXCHANGES)[number];
+export type Via = { method: "wallet" } | { method: "pakd"; exchange: Exchange };
+
 export type Quote = { coin: Coin; network: string; ref: number; slot: number; cents: number; lockUntil: number };
 
 export type Invoice = {
@@ -14,6 +18,7 @@ export type Invoice = {
   txHash?: string;
   confirmations?: number;
   paidAt?: number;
+  via?: Via;
 };
 
 export type State = { seq: number; invoices: Invoice[] };
@@ -129,12 +134,22 @@ export function toQuote(d: unknown, now: number): Quote | null {
   return q && { ...q, lockUntil: now + d.ms };
 }
 
-export type PaidView = { start: number; hash: string; quote: Quote };
+export function parseVia(d: Record<string, unknown>): Via | null {
+  const { method, exchange } = d;
+  if (method === undefined || method === "wallet") return exchange === undefined ? { method: "wallet" } : null;
+  if (method === "pakd" && EXCHANGES.includes(exchange as Exchange)) return { method, exchange: exchange as Exchange };
+  return null;
+}
+
+export const paidFrom = (via: Via | undefined) => `Dibayar dari ${via?.method === "pakd" ? via.exchange : "wallet"}`;
+
+export type PaidView = { start: number; hash: string; quote: Quote; via: Via };
 export function toPaid(d: unknown, now: number): PaidView | null {
   if (!isObj(d) || typeof d.hash !== "string" || typeof d.age !== "number") return null;
   const q = quoteFields(d);
+  const via = parseVia(d);
   const start = now - d.age;
-  return q && { start, hash: d.hash, quote: { ...q, lockUntil: start } };
+  return q && via && { start, hash: d.hash, quote: { ...q, lockUntil: start }, via };
 }
 
 export function newToken() {
@@ -155,10 +170,10 @@ export function newInvoice(seq: number, amount: number, desc: string, now: numbe
   return { token, id: `INV-${String(seq).padStart(4, "0")}`, amount, desc, createdAt: now, status: "menunggu" };
 }
 
-function seedPaid(seq: number, amount: number, desc: string, coin: Coin, network: string, paidAt: number): Invoice {
+function seedPaid(seq: number, amount: number, desc: string, coin: Coin, network: string, paidAt: number, via: Via): Invoice {
   const ref = COINS[coin].ref;
   const quote: Quote = { coin, network, ref, slot: seq % POOL_SIZE, cents: baseCents(amount, coin, ref), lockUntil: paidAt };
-  return { ...newInvoice(seq, amount, desc, paidAt - 3 * 60e3), quote, status: "lunas", paidAt, txHash: fakeHash(network), confirmations: CONFIRMATIONS };
+  return { ...newInvoice(seq, amount, desc, paidAt - 3 * 60e3), quote, status: "lunas", paidAt, txHash: fakeHash(network), confirmations: CONFIRMATIONS, via };
 }
 
 export function encodePay(inv: Pick<Invoice, "amount" | "desc" | "token">) {
@@ -204,15 +219,16 @@ export function resolvePayer(stored: Invoice | undefined, link: Invoice | null):
 
 export function seed(now: number): State {
   const m = 60e3;
-  const rows: [number, string, Coin, string, number][] = [
-    [600_000, "Antar jemput bandara", "USDC", "Base", 22 * 60 * m],
-    [4_500_000, "Sewa villa 3 malam", "USDC", "Solana", 19 * 60 * m],
-    [750_000, "Kelas memasak Bali", "IDRX", "Base", 5 * 60 * m],
-    [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m],
-    [350_000, "Sarapan dan spa", "IDRX", "Solana", 100 * m],
-    [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDC", "Solana", 25 * m],
+  const W: Via = { method: "wallet" };
+  const rows: [number, string, Coin, string, number, Via][] = [
+    [600_000, "Antar jemput bandara", "USDC", "Base", 22 * 60 * m, W],
+    [4_500_000, "Sewa villa 3 malam", "USDC", "Solana", 19 * 60 * m, { method: "pakd", exchange: "Indodax" }],
+    [750_000, "Kelas memasak Bali", "IDRX", "Base", 5 * 60 * m, W],
+    [1_500_000, "Sewa villa 1 malam", "USDC", "Base", 3 * 60 * m + 10 * m, { method: "pakd", exchange: "Tokocrypto" }],
+    [350_000, "Sarapan dan spa", "IDRX", "Solana", 100 * m, W],
+    [2_250_000, "Sewa villa 1 malam, kamar keluarga", "USDC", "Solana", 25 * m, { method: "pakd", exchange: "Indodax" }],
   ];
-  const invoices = rows.map(([a, d, c, n, ago], i) => seedPaid(i + 1, a, d, c, n, now - ago)).reverse();
+  const invoices = rows.map(([a, d, c, n, ago, via], i) => seedPaid(i + 1, a, d, c, n, now - ago, via)).reverse();
   return { seq: rows.length, invoices };
 }
 
@@ -355,4 +371,4 @@ async function relay(path: string, body?: unknown): Promise<RelayResult> {
 export const relayStatus = (key: string) => relay(`status/${key}`);
 export const relayLock = (key: string, amount: number, coin: Coin, network: string, ref: number) =>
   relay(`lock/${key}`, { amount, coin, network, ref, cents: baseCents(amount, coin, ref) });
-export const relayPay = (key: string, hash: string) => relay(`pay/${key}`, { hash });
+export const relayPay = (key: string, hash: string, via: Via = { method: "wallet" }) => relay(`pay/${key}`, { hash, ...via });

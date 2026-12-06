@@ -111,8 +111,31 @@ describe("relay pay and status", () => {
       lockUntil: T0 + 300_000,
       paidAt: T0 + 1000,
       hash: SOL,
+      method: "wallet",
       age: 2000,
     });
+  });
+  test("pay from an exchange account stores method and exchange for the merchant", async () => {
+    const s = setup();
+    await s.lock();
+    expect((await s.pay(KEY, { method: "pakd", exchange: "Indodax" })).status).toBe(200);
+    expect(await (await s.status()).json()).toMatchObject({ method: "pakd", exchange: "Indodax", hash: HASH, coin: "USDC" });
+  });
+  test("an old payload without method is still a wallet payment", async () => {
+    const s = setup();
+    await s.lock();
+    const r = await s.call("POST", `/api/pay/${KEY}`, { hash: HASH });
+    expect(r.status).toBe(200);
+    const j = await (await s.status()).json();
+    expect(j.method).toBe("wallet");
+    expect(j.exchange).toBeUndefined();
+  });
+  test("rejects unknown methods and exchanges without spending the lock", async () => {
+    const s = setup();
+    await s.lock();
+    for (const b of [{ method: "bank" }, { method: "pakd" }, { method: "pakd", exchange: "Binance" }, { method: "wallet", exchange: "Tokocrypto" }])
+      expect((await s.pay(KEY, b)).status).toBe(400);
+    expect((await s.pay(KEY, { method: "pakd", exchange: "Tokocrypto" })).status).toBe(200);
   });
   test("the latest lock is what gets paid when the payer changed coin first", async () => {
     const s = setup();

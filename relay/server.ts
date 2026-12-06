@@ -1,4 +1,4 @@
-import { COINS, LOCK_MS, MAX_AMOUNT, MIN_AMOUNT, POOL_SIZE } from "../src/demo/logic";
+import { COINS, LOCK_MS, MAX_AMOUNT, MIN_AMOUNT, POOL_SIZE, parseVia, type Via } from "../src/demo/logic";
 
 export const KEY_RE = /^INV-\d{4,6}-[0-9a-z]{8}$/;
 export const HASH_RE = /^(0x[0-9a-f]{64}|[1-9A-HJ-NP-Za-km-z]{87,88})$/;
@@ -7,7 +7,7 @@ const MAX_CENTS = 1e12;
 const MAX_STEPS = 10_000;
 
 type Lock = { amount: number; coin: string; network: string; ref: number; slot: number; cents: number; lockUntil: number };
-type Paid = Lock & { paidAt: number; hash: string };
+type Paid = Lock & { paidAt: number; hash: string } & Via;
 type Opts = { now?: () => number; ttlMs?: number; capacity?: number; rateMax?: number; rateWindowMs?: number; maxIps?: number };
 
 const json = (status: number, body: unknown) =>
@@ -109,13 +109,14 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
     }
 
     const { hash } = b;
-    if (typeof hash !== "string" || !HASH_RE.test(hash)) return json(400, { error: "fields" });
+    const via = parseVia(b);
+    if (typeof hash !== "string" || !HASH_RE.test(hash) || !via) return json(400, { error: "fields" });
     if (found) return json(409, view(found, t));
     const lock = locks.get(key);
     if (!lock || lock.lockUntil <= t) return json(410, { error: "expired" });
 
     while (store.size >= capacity) store.delete(store.keys().next().value!);
-    const paid: Paid = { ...lock, paidAt: t, hash };
+    const paid: Paid = { ...lock, paidAt: t, hash, ...via };
     store.set(key, paid);
     return json(200, view(paid, t));
   }
