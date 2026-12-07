@@ -5,13 +5,12 @@ import { B2BFlow, BulkFlow, RemitFlow, TreasuryFlow } from "./components/flows";
 import { Reveal, River, useParallax } from "./components/motion-bits";
 import { motion } from "motion/react";
 import { PipelineArt } from "./components/current";
-import { CorridorMap } from "./components/corridor-map";
-import { CoinButton, Stamp, Sticker } from "./components/fun";
+import { CoinButton, Stamp } from "./components/fun";
 import { useEffect } from "react";
 import { copy, langOf, pathOf, type Lang } from "./i18n";
 import { AnyDayIcon, BetweenIcon, KycIcon, LicenseIcon, NoPrefundIcon, OneCostIcon } from "./components/icons";
 
-const useArt = [RemitFlow, B2BFlow, BulkFlow, TreasuryFlow];
+const useArt = [TreasuryFlow, B2BFlow, RemitFlow, BulkFlow];
 const whyIcons = [NoPrefundIcon, AnyDayIcon, OneCostIcon];
 const complianceIcons = [LicenseIcon, KycIcon, BetweenIcon];
 
@@ -107,7 +106,6 @@ export default function App() {
               <h3 className="font-display text-[34px] tracking-[-0.025em]">{products[2].title}</h3>
               <p className="mt-[13px] max-w-[46ch] text-[15px] leading-[1.618] text-mist">{products[2].body}</p>
             </div>
-            <Sticker className="absolute top-[21px] right-[21px]">{t.products.soon}</Sticker>
           </Reveal>
         </div>
       </Frame>
@@ -125,11 +123,6 @@ export default function App() {
             <span>{t.how.steps[2]}</span>
           </div>
         </Reveal>
-      </Frame>
-
-      <Frame id="map">
-        <Split title={t.map.title} sub={t.map.sub} />
-        <CorridorMap t={t.map} />
       </Frame>
 
       <Frame id="use-cases">
