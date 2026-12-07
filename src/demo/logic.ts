@@ -44,6 +44,7 @@ export const COINS: Record<Coin, { ref: number; spread: number; networks: string
   IDRX: { ref: 1, spread: 0.005, networks: ["Solana", "Base"] },
 };
 export const COIN_LIST = Object.keys(COINS) as Coin[];
+export const LOGO: Record<string, string> = { USDT: "/logos/usdt.svg", USDC: "/logos/usdc.svg", IDRX: "/logos/idrx.svg", Solana: "/logos/solana.svg", Base: "/logos/base.svg" };
 
 export const payerRate = (coin: Coin, ref: number) => ref * (1 - COINS[coin].spread);
 export const baseCents = (amount: number, coin: Coin, ref: number) => Math.round((amount / payerRate(coin, ref)) * 100);

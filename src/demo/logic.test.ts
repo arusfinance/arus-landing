@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   addressOf,
+  LOGO,
   baseCents,
   choiceLabel,
   STEPS,
@@ -13,6 +15,7 @@ import {
   networkCount,
   startRefs,
   COINS,
+  COIN_LIST,
   decodePay,
   EXCHANGES,
   SOON_EXCHANGES,
@@ -341,5 +344,15 @@ describe("payment screen copy", () => {
   });
   test("expired rate reads as plain text with the WIB time", () => {
     expect(expiredLine(Date.UTC(2026, 11, 6, 4, 58))).toBe("Kurs habis 11.58 WIB");
+  });
+});
+
+describe("logos", () => {
+  test("every coin and network has an official logo file", () => {
+    const names = [...COIN_LIST, ...new Set(COIN_LIST.flatMap((c) => COINS[c].networks))];
+    for (const n of names) {
+      expect(LOGO[n]).toBe(`/logos/${n.toLowerCase()}.svg`);
+      expect(existsSync(`public${LOGO[n]}`)).toBe(true);
+    }
   });
 });

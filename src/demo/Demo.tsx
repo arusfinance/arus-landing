@@ -88,6 +88,7 @@ import {
   type Coin,
   type Invoice,
   type State,
+  LOGO,
 } from "./logic";
 
 const TOSCA = "#14B8A6";
@@ -511,13 +512,14 @@ type Tab = "address" | "exchange";
 const WALLET: Via = { method: "wallet" };
 const viaName = (v: Via) => (v.method === "pakd" ? v.exchange : "Wallet kripto");
 const COIN_NAME: Record<Coin, string> = { USDT: "Tether USD", USDC: "USD Coin", IDRX: "Rupiah stablecoin" };
-const MARK: Record<string, string> = { USDT: "#B45309", USDC: "#2775CA", IDRX: "#9F1239", Solana: TOSCA_DEEP, Base: "#0052FF" };
+const NETWORK_LOGO = new Set(["Solana", "Base"]);
 const BADGE_PAD = "pb-[66px] sm:pb-[13px]";
 
-function Mark({ name, size = 36 }: { name: string; size?: number }) {
+function Logo({ name, size = 36, framed }: { name: string; size?: number; framed?: boolean }) {
+  if (!NETWORK_LOGO.has(name)) return <img src={LOGO[name]} alt="" aria-hidden className="shrink-0 rounded-full" style={{ width: size, height: size }} data-logo={name} />;
   return (
-    <div className="flex shrink-0 items-center justify-center font-mono text-[11px] text-white" style={{ background: MARK[name] ?? "#0A2540", width: size, height: size }}>
-      {name.slice(0, 2).toUpperCase()}
+    <div className={`flex shrink-0 items-center justify-center rounded-full bg-white ${framed ? "border border-line" : ""}`} style={{ width: size, height: size }}>
+      <img src={LOGO[name]} alt="" aria-hidden className="object-contain" style={{ width: size / 2, height: size / 2 }} data-logo={name} />
     </div>
   );
 }
@@ -542,7 +544,7 @@ function ListRow({ onClick, disabled, title, name, sub, selected, chevron = true
       data-selected={selected ? "1" : undefined}
       {...Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]))}
     >
-      <Mark name={title} />
+      <Logo name={title} framed />
       <div className="min-w-0 flex-1">
         <div className="text-[15px] font-medium">
           {title} {name && <span className="text-[13px] font-normal text-mist">{name}</span>}
@@ -586,10 +588,10 @@ function ChoiceCard({ coin, network, amount, right, onClick, disabled, testid }:
   const inner = (
     <>
       <div className="relative h-11 w-11 shrink-0">
-        {coin ? <Mark name={coin} size={40} /> : <div className="h-10 w-10 bg-white/25" />}
+        {coin ? <Logo name={coin} size={40} /> : <div className="h-10 w-10 rounded-full bg-white/25" />}
         {network ? (
-          <div className="absolute -bottom-[3px] -right-[3px] border-2 border-blue">
-            <Mark name={network} size={18} />
+          <div className="absolute -bottom-[3px] -right-[3px] rounded-full border-2 border-blue">
+            <Logo name={network} size={18} />
           </div>
         ) : null}
       </div>
@@ -608,9 +610,9 @@ function SummaryBar({ coin, network, right, testid }: { coin: Coin; network: str
   return (
     <div className="flex min-h-[56px] w-full items-center gap-3 border border-line bg-white px-[10px] py-[6px] text-ink" data-testid={testid}>
       <div className="relative h-11 w-11 shrink-0">
-        <Mark name={coin} size={40} />
-        <div className="absolute -bottom-[3px] -right-[3px] border-2 border-white">
-          <Mark name={network} size={18} />
+        <Logo name={coin} size={40} />
+        <div className="absolute -bottom-[3px] -right-[3px] rounded-full border-2 border-line">
+          <Logo name={network} size={18} />
         </div>
       </div>
       <div className="min-w-0 flex-1 text-[14px] leading-tight">
@@ -1429,9 +1431,6 @@ export default function Demo() {
       </aside>
 
       <div className="relative mx-auto flex h-[100dvh] w-full sm:mx-0 sm:shrink-0 flex-col overflow-hidden bg-paper sm:h-[min(844px,calc(100dvh-48px))] sm:w-[390px] sm:rounded-[44px] sm:border-[10px] sm:border-ink sm:shadow-[0_34px_89px_-21px_rgba(10,37,64,.45)]">
-        <div className="relative z-[60] bg-[#FFF3D6] py-[5px] text-center font-mono text-[10px] uppercase tracking-[0.08em] text-[#8A5A00] sm:pt-[10px]" data-testid="sim-label">
-          Simulasi, bukan transaksi nyata
-        </div>
         {!payer && (
         <header className="flex items-center justify-between bg-white px-[21px] py-[11px]">
           <button onClick={() => setSheet(true)} aria-label="ARUS" className="-mx-2 -my-[14px] px-2 py-[14px]" data-testid="logo">
