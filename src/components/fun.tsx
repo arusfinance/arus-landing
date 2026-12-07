@@ -1,8 +1,7 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 
-export function Stamp({ className = "" }: { className?: string }) {
-  const text = "LICENSED PARTNERS · KYC · RUPIAH OUT · ";
+export function Stamp({ ring, top, bottom, className = "" }: { ring: string; top: string; bottom: string; className?: string }) {
   return (
     <motion.div
       className={`pointer-events-none size-[110px] md:size-[144px] ${className}`}
@@ -21,10 +20,10 @@ export function Stamp({ className = "" }: { className?: string }) {
         <g>
           <animateTransform attributeName="transform" type="rotate" from="0 72 72" to="360 72 72" dur="13s" repeatCount="indefinite" />
           <text fontFamily="IBM Plex Mono" fontSize="11" letterSpacing="1.5" fill="currentColor">
-            <textPath href="#stamp-ring" textLength="322" lengthAdjust="spacing">{text}</textPath>
+            <textPath href="#stamp-ring" textLength="322" lengthAdjust="spacing">{ring}</textPath>
           </text>
         </g>
-        <text x="72" y="70" textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono" fill="currentColor" letterSpacing="1">NO FUNDS</text><text x="72" y="82" textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono" fill="currentColor" letterSpacing="1">HELD</text>
+        <text x="72" y="70" textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono" fill="currentColor" letterSpacing="1">{top}</text><text x="72" y="82" textAnchor="middle" fontSize="9" fontFamily="IBM Plex Mono" fill="currentColor" letterSpacing="1">{bottom}</text>
       </svg>
     </motion.div>
   );

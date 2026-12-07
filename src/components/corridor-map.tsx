@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { motion, useMotionValueEvent, useScroll } from "motion/react";
 import data from "../data/map.json";
+import type { Copy } from "../i18n";
 
 type Pt = [number, number];
 type Key = "ID" | "MY" | "HK" | "TW" | "KR" | "JP" | "SA" | "AE" | "GB" | "AU";
@@ -132,32 +133,12 @@ function Map({ mode }: { mode: "bank" | "arus" }) {
   );
 }
 
-const COPY = {
-  bank: {
-    label: "Bank rails today",
-    title: "Capital waits in every country.",
-    body: "Providers park money in each destination to pay out instantly, then settle what partners owe each other by bank wire, once or twice a week.",
-    legend: [
-      ["hub", "Jakarta, hub in this example"],
-      ["city", "Partner country"],
-      ["bar", "Local currency parked in advance to pay recipients"],
-      ["dash", "Debt between partners, settled by weekly wire"],
-    ],
-  },
-  arus: {
-    label: "With ARUS",
-    title: "Sold on arrival, paid out locally.",
-    body: "Through licensed partners, USDT crosses the border in minutes, is sold on arrival and paid out in local currency. No capital parked abroad.",
-    legend: [
-      ["hub", "Jakarta, hub in this example"],
-      ["city", "Partner country"],
-      ["coin", "USDT in transit, minutes not days"],
-      ["cash", "Sold at a licensed exchange, paid out in local currency"],
-    ],
-  },
+const LEGEND = {
+  bank: ["hub", "city", "bar", "dash"],
+  arus: ["hub", "city", "coin", "cash"],
 } as const;
 
-export function CorridorMap() {
+export function CorridorMap({ t }: { t: Copy["map"] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"bank" | "arus">("bank");
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
@@ -171,7 +152,7 @@ export function CorridorMap() {
     window.scrollTo({ top: top + span * (m === "bank" ? 0.2 : 0.8), behavior: "smooth" });
   };
 
-  const c = COPY[mode];
+  const c = t[mode];
   return (
     <div ref={ref} className="relative h-[220vh]">
       <div className="sticky top-16 flex h-[calc(100svh-64px)] flex-col items-center justify-start gap-[13px] pt-[21px] pb-[13px] text-center md:gap-[21px] md:pt-[34px] lg:grid lg:grid-cols-[1fr_1.618fr] lg:content-center lg:items-center lg:gap-x-[55px] lg:gap-y-0 lg:py-[21px] lg:text-left">
@@ -180,7 +161,7 @@ export function CorridorMap() {
           {(["bank", "arus"] as const).map((m) => (
             <button key={m} onClick={() => go(m)} className={`relative z-10 rounded-full px-[13px] py-[6px] transition-colors md:px-[21px] ${mode === m ? "text-white" : "text-mist hover:text-ink"}`}>
               {mode === m && <motion.span layoutId="map-pill" className={`absolute inset-0 -z-10 rounded-full transition-colors duration-500 ${m === "bank" ? "bg-[#93a4b3]" : "bg-blue"}`} transition={{ type: "spring", stiffness: 500, damping: 34 }} />}
-              {COPY[m].label}
+              {t[m].label}
             </button>
           ))}
         </div>
@@ -189,8 +170,8 @@ export function CorridorMap() {
           <p className="mx-auto mt-[5px] max-w-[52ch] text-[13px] leading-[1.5] text-mist md:mt-[8px] md:text-[15px] lg:mx-0">{c.body}</p>
         </motion.div>
                 <ul className="order-last grid grid-cols-2 gap-x-[21px] gap-y-[6px] text-left text-[11px] leading-tight text-mist md:flex md:flex-wrap md:justify-center md:gap-x-[34px] md:text-[13px] lg:order-none lg:grid lg:grid-cols-1 lg:gap-y-[10px]">
-          {c.legend.map(([k, t]) => (
-            <li key={t} className="flex items-center gap-[6px]">
+          {LEGEND[mode].map((k, i) => (
+            <li key={k} className="flex items-center gap-[6px]">
               <svg viewBox="0 0 24 16" className={`h-3 w-[18px] shrink-0 md:h-4 md:w-6 ${mode === "bank" ? "text-[#93a4b3]" : "text-blue"}`} aria-hidden="true">
                 {k === "hub" && <circle cx="12" cy="8" r="4" fill="currentColor" />}
                 {k === "city" && <circle cx="12" cy="8" r="3.2" fill="#fff" stroke="currentColor" strokeWidth="1.5" />}
@@ -199,11 +180,11 @@ export function CorridorMap() {
                 {k === "coin" && <><path d="M1 13 Q 12 -1 23 13" fill="none" stroke="currentColor" strokeOpacity="0.45" /><circle cx="12" cy="6" r="3.5" fill="#14b8a6" /></>}
                 {k === "cash" && <rect x="8.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" />}
               </svg>
-              {t}
+              {c.legend[i]}
             </li>
           ))}
         </ul>
-        <p className="order-last font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase lg:order-none">Illustrative</p>
+        <p className="order-last font-mono text-[10px] tracking-[0.1em] text-mist/70 uppercase lg:order-none">{t.illustrative}</p>
         </div>
         <div className="mx-auto w-full map-fit">
           <Map mode={mode} />
