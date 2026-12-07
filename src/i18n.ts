@@ -20,13 +20,13 @@ const en = {
   },
   hero: {
     title: "Accept crypto asset transactions. Merchants get local currency.",
-    body: "Customers transact with crypto assets by QR or payment link. The assets are sold at a licensed exchange, then rupiah lands in the merchant's bank account. ARUS never holds funds.",
+    body: "Customers transact with crypto assets by QR or invoice link. The assets are sold at a licensed exchange, then rupiah lands in the merchant's bank account. ARUS never holds funds.",
   },
   products: {
     title: "Our products",
     sub: "One integration, from your customer's crypto assets to rupiah in your account.",
     items: [
-      { title: "Accept", body: "A QR at the counter, or a payment link for online stores and invoices." },
+      { title: "Accept", body: "A QR at the counter, or an invoice link for online stores and invoices." },
       { title: "Convert", body: "Assets are sold at a licensed exchange, at a rate locked before the customer confirms." },
       { title: "Settlement", body: "Rupiah lands in the merchant's bank account, instantly, per invoice." },
     ],
@@ -40,7 +40,7 @@ const en = {
     title: "For merchants.",
     sub: "Customers transact with crypto assets. You receive rupiah.",
     items: [
-      { title: "Online stores", body: "A payment link at checkout." },
+      { title: "Online stores", body: "An invoice link at checkout." },
       { title: "B2B invoices", body: "High-value invoices to business partners." },
       { title: "Hotels and villas", body: "Travelers transact with crypto assets, the merchant receives rupiah." },
       { title: "Tokenized asset issuance", body: "Primary market: investors transact with crypto assets, the issuer receives rupiah." },
@@ -51,7 +51,7 @@ const en = {
     items: [
       { title: "No price risk", body: "The merchant only receives rupiah, at a locked rate." },
       { title: "Rupiah, instantly", body: "Per invoice, without waiting for bank cut-off times." },
-      { title: "One integration", body: "QR, payment links and an API." },
+      { title: "One integration", body: "QR, invoice links and an API." },
     ],
   },
   compliance: {
