@@ -1589,7 +1589,7 @@ function PakdApp({ now, toast }: { now: number; toast: (m: string) => void }) {
                     Kurs terkunci <b className="font-mono font-medium">{String(Math.floor(sLeft / 60)).padStart(2, "0")}:{String(sLeft % 60).padStart(2, "0")}</b>
                   </div>
                   <button onClick={() => setStep("pin")} className="mt-[8px] flex min-h-11 w-full items-center justify-center bg-ink py-[13px] text-[16px] text-white" data-testid="sheet-confirm">
-                    Konfirmasi dan bayar
+                    Konfirmasi transaksi
                   </button>
                 </>
               )}
@@ -1943,7 +1943,6 @@ export default function Demo() {
               ? "SDK ARUS di dalam app exchange berizin (PAKD). Pembayar memindai QR tagihan, menyetujui dengan PIN, lalu PAKD mengirim stablecoin on-chain ke wallet ARUS. Merchant menerima rupiah."
               : "Pembayar memindai QR tagihan, memilih stablecoin dan jaringan, lalu mengirim dari wallet sendiri. Kurs dikunci 5 menit. Merchant menerima rupiah."}
           </p>
-          <div className="mt-[21px] inline-block border border-[#E8C46A] bg-[#FFF8E6] px-3 py-2 text-[13px] text-[#8A5A00]">Simulasi, bukan transaksi nyata</div>
         </aside>
         <div className="relative mx-auto flex h-[100dvh] w-full flex-col overflow-hidden bg-paper sm:mx-0 sm:h-[min(844px,calc(100dvh-48px))] sm:w-[390px] sm:shrink-0 sm:rounded-[44px] sm:border-[10px] sm:border-ink sm:shadow-[0_34px_89px_-21px_rgba(10,37,64,.45)]">
           {!pakd && <div className="h-[3px] shrink-0" style={{ background: TOSCA }} />}
@@ -2003,7 +2002,6 @@ export default function Demo() {
         </nav>
         <div className="mt-auto px-[21px] pb-[21px] text-[12px] text-mist">
           {offline}
-          <div className="mt-2 border border-[#E8C46A] bg-[#FFF8E6] px-2 py-[6px] text-[#8A5A00]">Simulasi, bukan transaksi nyata</div>
           <a href="/" className="mt-2 block text-blue">
             arus.finance
           </a>
