@@ -1,13 +1,13 @@
-import { COINS, LOCK_MS, MAX_AMOUNT, MIN_AMOUNT, POOL_SIZE, parseVia, type Via } from "../src/demo/logic";
+import { COINS, LOCK_MS, MAX_AMOUNT, MIN_AMOUNT, OPEN_TTL_MS, parseVia, type Via } from "../src/demo/logic";
 
 export const KEY_RE = /^INV-\d{4,6}-[0-9a-z]{8}$/;
 export const HASH_RE = /^(0x[0-9a-f]{64}|[1-9A-HJ-NP-Za-km-z]{87,88})$/;
 const MAX_BODY = 1024;
 const MAX_CENTS = 1e12;
-const MAX_STEPS = 10_000;
 
 type Lock = { amount: number; coin: string; network: string; ref: number; slot: number; cents: number; lockUntil: number };
 type Paid = Lock & { paidAt: number; hash: string } & Via;
+type Open = { amount: number; desc: string; at: number };
 type Opts = { now?: () => number; ttlMs?: number; capacity?: number; rateMax?: number; rateWindowMs?: number; maxIps?: number };
 
 const json = (status: number, body: unknown) =>
@@ -18,6 +18,7 @@ const posInt = (x: unknown, max: number) => Number.isInteger(x) && (x as number)
 export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 5000, rateMax = 300, rateWindowMs = 10_000, maxIps = 10_000 }: Opts = {}) {
   const store = new Map<string, Paid>();
   const locks = new Map<string, Lock>();
+  const opens = new Map<string, Open>();
   const hits = new Map<string, { start: number; count: number }>();
 
   const limited = (ip: string, t: number) => {
@@ -39,20 +40,14 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
       if (t - v.paidAt < ttlMs) break;
       store.delete(k);
     }
+    for (const [k, v] of opens) {
+      if (t - v.at < OPEN_TTL_MS) break;
+      opens.delete(k);
+    }
     for (const [k, v] of locks) {
       if (v.lockUntil > t) break;
       locks.delete(k);
     }
-  };
-
-  const allocate = (coin: string, network: string, cents: number) => {
-    const open = [...locks.values()].filter((l) => l.network === network);
-    const load = (s: number) => open.filter((l) => l.slot === s).length;
-    for (let c = cents; c >= 1 && c > cents - MAX_STEPS; c--) {
-      const free = Array.from({ length: POOL_SIZE }, (_, s) => s).filter((s) => !open.some((l) => l.slot === s && l.coin === coin && l.cents === c));
-      if (free.length) return { slot: free.reduce((a, s) => (load(s) < load(a) ? s : a)), cents: c };
-    }
-    return null;
   };
 
   const view = (p: Paid, t: number) => ({ ...p, age: Math.max(0, t - p.paidAt) });
@@ -79,7 +74,16 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
     const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "-";
     if (limited(ip, t)) return json(429, { error: "rate" });
 
-    const m = new URL(req.url).pathname.match(/^\/api\/(pay|status|lock)\/([^/]+)$/);
+    const path = new URL(req.url).pathname;
+    if (path === "/api/latest") {
+      if (req.method !== "GET") return json(405, { error: "method" });
+      sweep(t);
+      const open = [...opens.entries()].reverse().find(([k]) => !store.has(k));
+      if (!open) return json(404, { error: "none" });
+      const [k, o] = open;
+      return json(200, { id: k.slice(0, -9), token: k.slice(-8), amount: o.amount, desc: o.desc, age: t - o.at });
+    }
+    const m = path.match(/^\/api\/(pay|status|lock|open)\/([^/]+)$/);
     if (!m) return json(404, { error: "route" });
     const [, op, key] = m;
     if (req.method !== (op === "status" ? "GET" : "POST")) return json(405, { error: "method" });
@@ -93,6 +97,15 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
     const b = await body(req);
     if (b instanceof Response) return b;
 
+    if (op === "open") {
+      const { amount, desc } = b;
+      if (!posInt(amount, MAX_AMOUNT) || (amount as number) < MIN_AMOUNT || typeof desc !== "string" || desc.length > 60) return json(400, { error: "fields" });
+      opens.delete(key);
+      while (opens.size >= capacity) opens.delete(opens.keys().next().value!);
+      opens.set(key, { amount: amount as number, desc, at: t });
+      return json(200, { ok: true });
+    }
+
     if (op === "lock") {
       const { amount, coin, network, ref, cents } = b;
       const c = typeof coin === "string" && Object.hasOwn(COINS, coin) ? COINS[coin as keyof typeof COINS] : null;
@@ -100,10 +113,8 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
         return json(400, { error: "fields" });
       if (found) return json(409, view(found, t));
       locks.delete(key);
-      const a = allocate(coin as string, network, cents as number);
-      if (!a) return json(503, { error: "pool" });
       while (locks.size >= capacity) locks.delete(locks.keys().next().value!);
-      const lock: Lock = { amount: amount as number, coin: coin as string, network, ref: ref as number, slot: a.slot, cents: a.cents, lockUntil: t + LOCK_MS };
+      const lock: Lock = { amount: amount as number, coin: coin as string, network, ref: ref as number, slot: 0, cents: cents as number, lockUntil: t + LOCK_MS };
       locks.set(key, lock);
       return json(200, { ...lock, ms: LOCK_MS });
     }
@@ -121,7 +132,7 @@ export function createRelay({ now = Date.now, ttlMs = 2 * 3600e3, capacity = 500
     return json(200, view(paid, t));
   }
 
-  return { handle, size: () => store.size, locks: () => locks.size, ips: () => hits.size };
+  return { handle, size: () => store.size, locks: () => locks.size, opens: () => opens.size, ips: () => hits.size };
 }
 
 if (import.meta.main) {

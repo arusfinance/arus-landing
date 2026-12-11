@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import {
-  addressOf,
+  invoiceAddress,
+  invoiceRef,
+  payRequest,
+  feeOf,
+  quoteBreakdown,
+  FEE_RATE,
+  LOCK_MS,
+  driftRef,
+  parseScan,
+  pakdUrl,
   LOGO,
   baseCents,
   choiceLabel,
   STEPS,
   networkWarning,
-  soonLine,
   expiredLine,
   transferLine,
   transferRef,
@@ -18,7 +26,6 @@ import {
   COIN_LIST,
   decodePay,
   EXCHANGES,
-  SOON_EXCHANGES,
   paidFrom,
   parseVia,
   demoRoute,
@@ -30,7 +37,6 @@ import {
   newInvoice,
   newToken,
   payerRate,
-  poolFor,
   POOL_SIZE,
   relayKey,
   resolvePayer,
@@ -70,38 +76,64 @@ describe("new invoice", () => {
   });
 });
 
-describe("wallet pool", () => {
-  test("has a small fixed pool per network", () => {
-    for (const n of ["Solana", "Base"]) {
-      expect(poolFor(n)).toHaveLength(POOL_SIZE);
-      expect(new Set(poolFor(n)).size).toBe(POOL_SIZE);
-      expect(poolFor(n)).toEqual(poolFor(n));
-    }
-    expect(poolFor("Solana")[0]).not.toBe(poolFor("Base")[0]);
+describe("per-invoice address", () => {
+  const K = "INV-0007-k3j9x2ab";
+  test("each invoice gets its own address per network, stable across calls", () => {
+    expect(invoiceAddress(K, "Solana")).toBe(invoiceAddress(K, "Solana"));
+    expect(invoiceAddress(K, "Solana")).not.toBe(invoiceAddress("INV-0008-k3j9x2ab", "Solana"));
+    expect(invoiceAddress(K, "Solana")).not.toBe(invoiceAddress(K, "Base"));
+    const many = new Set(Array.from({ length: 100 }, (_, i) => invoiceAddress(`INV-${String(i).padStart(4, "0")}-k3j9x2ab`, "Base")));
+    expect(many.size).toBe(100);
   });
   test("uses the address shape of each network", () => {
-    for (const a of poolFor("Base")) expect(a).toMatch(/^0x[0-9a-f]{40}$/);
-    for (const a of poolFor("Solana")) expect(a).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    expect(invoiceAddress(K, "Base")).toMatch(/^0x[0-9a-f]{40}$/);
+    expect(invoiceAddress(K, "Solana")).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    expect(invoiceRef(K)).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    expect(invoiceRef(K)).not.toBe(invoiceAddress(K, "Solana"));
   });
-  test("addressOf reads the slot from the pool", () => {
-    expect(addressOf({ network: "Base", slot: 2 })).toBe(poolFor("Base")[2]);
+});
+
+describe("payment request in the QR", () => {
+  const K = "INV-0007-k3j9x2ab";
+  test("Solana follows Solana Pay: address, amount, token mint, reference, label, invoice", () => {
+    const u = payRequest({ coin: "USDT", network: "Solana", cents: 12_639 }, K, "INV-0007");
+    expect(u).toBe(
+      `solana:${invoiceAddress(K, "Solana")}?amount=126.39&spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&reference=${invoiceRef(K)}&label=Villa%20Kemuning&message=INV-0007`,
+    );
+  });
+  test("Base follows EIP-681: token contract on chain 8453, transfer to the invoice address in base units", () => {
+    const u = payRequest({ coin: "USDC", network: "Base", cents: 12_639 }, K, "INV-0007");
+    expect(u).toBe(`ethereum:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913@8453/transfer?address=${invoiceAddress(K, "Base")}&uint256=126390000`);
   });
 });
 
 describe("token amount", () => {
-  test("follows the methodology example: 2,000,000 at Rp15,840 is 126.26", () => {
-    expect(payerRate("USDC", 16_000)).toBe(15_840);
-    expect(baseCents(2_000_000, "USDC", 16_000)).toBe(12_626);
-    expect(tokenAmount(12_626)).toBe("126.26");
+  test("platform fee is 0.1% of the bill, paid by the payer", () => {
+    expect(FEE_RATE).toBe(0.001);
+    expect(feeOf(2_000_000)).toBe(2_000);
+    expect(feeOf(750_000)).toBe(750);
   });
-  test("USDT is priced like USDC", () => {
+  test("follows the agreed example: bill 2,000,000 + fee 2,000 at Rp15,840 is 126.39 USDT", () => {
     expect(payerRate("USDT", 16_000)).toBe(15_840);
-    expect(baseCents(2_000_000, "USDT", 16_000)).toBe(12_626);
+    expect(baseCents(2_000_000, "USDT", 16_000)).toBe(12_639);
+    expect(tokenAmount(12_639)).toBe("126.39");
   });
-  test("IDRX uses its own spread", () => {
+  test("breakdown: ARUS sells 126.39 at Indodax Rp16,000 for 2,022,240, merchant gets 2,000,000, ARUS keeps 22,240", () => {
+    expect(quoteBreakdown(2_000_000, "USDT", 16_000)).toEqual({ bill: 2_000_000, fee: 2_000, total: 2_002_000, rate: 15_840, cents: 12_639, sold: 2_022_240, revenue: 22_240 });
+  });
+  test("USDC is priced like USDT", () => {
+    expect(payerRate("USDC", 16_000)).toBe(15_840);
+    expect(baseCents(2_000_000, "USDC", 16_000)).toBe(12_639);
+  });
+  test("IDRX uses its own spread plus the same fee", () => {
     expect(payerRate("IDRX", 1)).toBeCloseTo(0.995);
-    expect(baseCents(2_000_000, "IDRX", 1)).toBe(201_005_025);
-    expect(tokenAmount(201_005_025)).toBe("2,010,050.25");
+    expect(baseCents(2_000_000, "IDRX", 1)).toBe(201_206_030);
+    expect(tokenAmount(201_206_030)).toBe("2,012,060.30");
+  });
+  test("the rate stays locked for 5 minutes and the reference price does not drift", () => {
+    expect(LOCK_MS).toBe(300_000);
+    expect(driftRef("USDT")).toBe(16_000);
+    expect(driftRef("USDC")).toBe(16_000);
   });
 });
 
@@ -135,9 +167,8 @@ describe("relay answers", () => {
 });
 
 describe("pay source", () => {
-  test("only Indodax is available, Tokocrypto and Pintu are coming soon", () => {
+  test("the PAKD example is Indodax", () => {
     expect(EXCHANGES).toEqual(["Indodax"]);
-    expect(SOON_EXCHANGES).toEqual(["Tokocrypto", "Pintu"]);
   });
   test("parseVia accepts wallet, pakd with a listed exchange, and no method as wallet", () => {
     expect(parseVia({})).toEqual({ method: "wallet" });
@@ -158,10 +189,10 @@ describe("pay source", () => {
     ])
       expect(parseVia(b)).toBeNull();
   });
-  test("paidFrom names the exchange or the wallet", () => {
-    expect(paidFrom({ method: "pakd", exchange: "Indodax" })).toBe("Dibayar dari Indodax");
-    expect(paidFrom({ method: "wallet" })).toBe("Dibayar dari wallet");
-    expect(paidFrom(undefined)).toBe("Dibayar dari wallet");
+  test("paidFrom names the PAKD app or the wallet as the transaction source", () => {
+    expect(paidFrom({ method: "pakd", exchange: "Indodax" })).toBe("Transaksi dari app PAKD (Indodax)");
+    expect(paidFrom({ method: "wallet" })).toBe("Transaksi dari wallet");
+    expect(paidFrom(undefined)).toBe("Transaksi dari wallet");
   });
 });
 
@@ -200,6 +231,16 @@ describe("pay link", () => {
   });
   test("rejects amounts outside the invoice limits", () => {
     expect(decodePay("INV-0007", encodePay({ ...base(), amount: 5 }))).toBeNull();
+  });
+});
+
+describe("PAKD scan", () => {
+  test("reads an invoice from a scanned or pasted link, with or without the domain", () => {
+    const path = guestUrl(base());
+    for (const t of [path, `https://arus.finance${path}`, `  arus.finance${path}\n`]) expect(parseScan(t)).toMatchObject({ id: "INV-0007", amount: 2_000_000, token: TOKEN, desc: "Kamar Deluxe 1 malam" });
+  });
+  test("returns null for anything that is not an ARUS invoice link", () => {
+    for (const t of ["", "hello", "https://example.com/x", "/demo/customer/INV-0007", "solana:abc?amount=1"]) expect(parseScan(t)).toBeNull();
   });
 });
 
@@ -248,8 +289,8 @@ describe("seed", () => {
   });
   test("paid history shows both wallet and exchange payments", () => {
     const methods = new Set(seed(NOW).invoices.map((i) => paidFrom(i.via)));
-    expect(methods.has("Dibayar dari wallet")).toBe(true);
-    expect(methods.has("Dibayar dari Indodax")).toBe(true);
+    expect(methods.has("Transaksi dari wallet")).toBe(true);
+    expect(methods.has("Transaksi dari app PAKD (Indodax)")).toBe(true);
   });
 });
 
@@ -258,6 +299,7 @@ describe("demo routes", () => {
     expect(isDemoPath("/demo")).toBe(true);
     expect(isDemoPath("/demo/merchant")).toBe(true);
     expect(isDemoPath("/demo/customer/INV-0001/x")).toBe(true);
+    expect(isDemoPath("/demo/pakd")).toBe(true);
     expect(isDemoPath("/")).toBe(false);
     expect(isDemoPath("/demonstrate")).toBe(false);
   });
@@ -269,6 +311,11 @@ describe("demo routes", () => {
     expect(demoRoute("/demo/merchant", "")).toEqual({ route: "" });
     expect(demoRoute("/demo/merchant/", "#/")).toEqual({ route: "" });
     expect(demoRoute("/demo/merchant", "#/tagihan/INV-0007")).toEqual({ route: "tagihan/INV-0007" });
+  });
+  test("opens the PAKD app page", () => {
+    expect(pakdUrl()).toBe("/demo/pakd");
+    expect(demoRoute("/demo/pakd", "")).toEqual({ route: "pakd" });
+    expect(demoRoute("/demo/pakd/", "#/x")).toEqual({ route: "pakd" });
   });
   test("reads the customer page from the path", () => {
     expect(demoRoute("/demo/customer/INV-0007/abc.k3j9x2ab.x", "")).toEqual({ route: "customer/INV-0007/abc.k3j9x2ab.x" });
@@ -307,26 +354,26 @@ describe("checkout choice", () => {
     expect(networkCount("USDT")).toBe("Hanya jaringan Solana");
   });
   test("the network button names amount, token and network", () => {
-    expect(choiceLabel(baseCents(2_000_000, "USDC", 16_000), "USDC", "Base")).toBe("126.26 USDC di jaringan Base");
+    expect(choiceLabel(baseCents(2_000_000, "USDC", 16_000), "USDC", "Base")).toBe("126.39 USDC di jaringan Base");
     expect(choiceLabel(201_005, "IDRX", "Solana")).toBe("2,010.05 IDRX di jaringan Solana");
   });
   test("start refs hold one rate per coin so the button and the lock agree", () => {
     const r = startRefs();
     expect(Object.keys(r)).toEqual(["USDT", "USDC", "IDRX"]);
     expect(r.IDRX).toBe(1);
-    expect(Math.abs(r.USDC - 16_000)).toBeLessThanOrEqual(40);
-    expect(Math.abs(r.USDT - 16_000)).toBeLessThanOrEqual(40);
+    expect(r.USDC).toBe(16_000);
+    expect(r.USDT).toBe(16_000);
   });
 });
 
 describe("rupiah transfer", () => {
   const paidAt = Date.UTC(2026, 11, 6, 7, 3);
-  test("rupiah goes out per invoice right after it is paid", () => {
-    expect(INSTANT_LINE).toBe("Rupiah dikirim ke rekening Anda secara instan setelah lunas.");
-    expect(transferLine(paidAt)).toBe("Ditransfer ke rekening BCA ****1234, 14.03 WIB");
+  test("rupiah lands in the merchant subaccount at Bank INA per invoice right after it is paid", () => {
+    expect(INSTANT_LINE).toBe("Rupiah masuk ke subaccount Anda di Bank INA secara instan setelah lunas.");
+    expect(transferLine(paidAt)).toBe("Masuk ke subaccount Bank INA ****1234, 14.03 WIB");
   });
-  test("each invoice gets its own transfer reference", () => {
-    expect(transferRef({ id: "INV-0007", paidAt })).toBe("BIFAST-2612061403-0007");
+  test("each invoice gets its own settlement reference", () => {
+    expect(transferRef({ id: "INV-0007", paidAt })).toBe("INA-2612061403-0007");
     expect(transferRef({ id: "INV-0008", paidAt })).not.toBe(transferRef({ id: "INV-0007", paidAt }));
   });
 });
@@ -335,12 +382,8 @@ describe("payment screen copy", () => {
   test("three steps: token, network, payment", () => {
     expect(STEPS).toEqual(["Token", "Jaringan", "Bayar"]);
   });
-  test("one network warning worded for the active tab", () => {
-    expect(networkWarning("address", "USDC", "Base")).toBe("Kirim hanya USDC di jaringan Base. Token atau jaringan yang salah bisa membuat dana hilang.");
-    expect(networkWarning("exchange", "IDRX", "Solana")).toBe("Penarikan dari Indodax harus IDRX di jaringan Solana. Jaringan lain tidak terpantau di tagihan ini.");
-  });
-  test("exchanges that are not live yet are one plain sentence", () => {
-    expect(soonLine()).toBe("Tokocrypto dan Pintu segera tersedia.");
+  test("one network warning for sending from a wallet", () => {
+    expect(networkWarning("USDC", "Base")).toBe("Kirim hanya USDC di jaringan Base. Token atau jaringan yang salah bisa membuat dana hilang.");
   });
   test("expired rate reads as plain text with the WIB time", () => {
     expect(expiredLine(Date.UTC(2026, 11, 6, 4, 58))).toBe("Kurs habis 11.58 WIB");

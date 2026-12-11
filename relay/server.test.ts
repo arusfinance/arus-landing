@@ -25,57 +25,22 @@ function setup(opts: Partial<Parameters<typeof createRelay>[0]> = {}) {
 }
 
 describe("relay lock", () => {
-  test("assigns a pool slot, keeps the base amount when free, locks 5 min", async () => {
+  test("locks the exact amount for 5 min", async () => {
     const s = setup();
     const r = await s.lock();
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ...LOCK, slot: 0, ms: 300_000, lockUntil: T0 + 300_000 });
   });
-  test("a second open invoice with the same amount goes to the emptiest wallet", async () => {
-    const s = setup();
-    await s.lock("INV-0001-aaaaaaaa");
-    const b = await (await s.lock("INV-0002-aaaaaaaa")).json();
-    const c = await (await s.lock("INV-0003-aaaaaaaa")).json();
-    expect([b.slot, b.cents]).toEqual([1, 12_626]);
-    expect([c.slot, c.cents]).toEqual([2, 12_626]);
-  });
-  test("when every wallet holds that amount, it steps down 0.01 until unique on one wallet", async () => {
-    const s = setup();
-    for (const i of [1, 2, 3]) await s.lock(`INV-000${i}-aaaaaaaa`);
-    const d = await (await s.lock("INV-0004-aaaaaaaa")).json();
-    const e = await (await s.lock("INV-0005-aaaaaaaa")).json();
-    expect([d.slot, d.cents]).toEqual([0, 12_625]);
-    expect([e.slot, e.cents]).toEqual([1, 12_625]);
-  });
-  test("no two open locks share wallet, coin, network and amount", async () => {
+  test("each invoice has its own address, so open invoices with the same amount keep the exact amount", async () => {
     const s = setup({ rateMax: 1000 });
-    const seen = new Set<string>();
-    for (let i = 1; i <= 40; i++) {
-      const j = await (await s.lock(`INV-${String(i).padStart(4, "0")}-aaaaaaaa`, { cents: 12_626 - (i % 3) })).json();
-      const k = `${j.coin}/${j.network}/${j.slot}/${j.cents}`;
-      expect(seen.has(k)).toBe(false);
-      seen.add(k);
-    }
+    for (let i = 1; i <= 10; i++) expect((await (await s.lock(`INV-000${i % 10}-aaaaaaa${i % 10}`)).json()).cents).toBe(12_626);
   });
-  test("other coins and networks do not collide", async () => {
+  test("re-locking the same invoice replaces its old lock", async () => {
     const s = setup();
-    await s.lock("INV-0001-aaaaaaaa");
-    expect((await (await s.lock("INV-0002-aaaaaaaa", { network: "Solana" })).json()).cents).toBe(12_626);
-    expect((await (await s.lock("INV-0003-aaaaaaaa", { coin: "IDRX", ref: 1 })).json()).cents).toBe(12_626);
-  });
-  test("re-locking the same invoice replaces its old lock and frees the amount", async () => {
-    const s = setup();
-    for (const i of [1, 2, 3]) await s.lock(`INV-000${i}-aaaaaaaa`);
-    const again = await (await s.lock("INV-0001-aaaaaaaa", { network: "Solana" })).json();
+    await s.lock();
+    const again = await (await s.lock(KEY, { network: "Solana" })).json();
     expect(again.network).toBe("Solana");
-    const d = await (await s.lock("INV-0004-aaaaaaaa")).json();
-    expect([d.slot, d.cents]).toEqual([0, 12_626]);
-  });
-  test("expired locks free their amount", async () => {
-    const s = setup();
-    for (const i of [1, 2, 3]) await s.lock(`INV-000${i}-aaaaaaaa`);
-    s.tick(300_000);
-    expect((await (await s.lock("INV-0004-aaaaaaaa")).json()).cents).toBe(12_626);
+    expect(s.relay.locks()).toBe(1);
   });
   test("accepts USDT on Solana", async () => {
     const r = await setup().lock(KEY, { coin: "USDT", network: "Solana" });
@@ -245,5 +210,47 @@ describe("relay rate limit", () => {
     const s = setup({ rateMax: 30, maxIps: 100 });
     for (let i = 0; i < 500; i++) await s.status(KEY, `10.0.${i >> 8}.${i & 255}`);
     expect(s.relay.ips()).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("relay open invoices for the PAKD scan", () => {
+  const OPEN = { amount: 2_000_000, desc: "Sewa villa 1 malam" };
+  test("latest is 404 when the merchant has not published an invoice", async () => {
+    expect((await setup().call("GET", "/api/latest")).status).toBe(404);
+  });
+  test("the merchant publishes an open invoice and the PAKD app reads the newest one", async () => {
+    const s = setup();
+    expect((await s.call("POST", `/api/open/${KEY}`, OPEN)).status).toBe(200);
+    s.tick(1000);
+    await s.call("POST", "/api/open/INV-0008-bbbbbbbb", { amount: 500_000, desc: "Spa" });
+    s.tick(500);
+    const r = await s.call("GET", "/api/latest");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ id: "INV-0008", token: "bbbbbbbb", amount: 500_000, desc: "Spa", age: 500 });
+  });
+  test("a paid invoice drops out of latest, the one before it comes back", async () => {
+    const s = setup();
+    await s.call("POST", `/api/open/${KEY}`, OPEN);
+    await s.call("POST", "/api/open/INV-0008-bbbbbbbb", OPEN);
+    await s.lock("INV-0008-bbbbbbbb");
+    await s.pay("INV-0008-bbbbbbbb");
+    expect(await (await s.call("GET", "/api/latest")).json()).toMatchObject({ id: "INV-0007", token: "k3j9x2ab" });
+  });
+  test("open invoices expire after 30 min", async () => {
+    const s = setup();
+    await s.call("POST", `/api/open/${KEY}`, OPEN);
+    s.tick(30 * 60e3);
+    expect((await s.call("GET", "/api/latest")).status).toBe(404);
+  });
+  test("rejects bad keys, amounts and descriptions, and keeps the table bounded", async () => {
+    const s = setup({ capacity: 3, rateMax: 1000 });
+    expect((await s.call("POST", "/api/open/bad", OPEN)).status).toBe(404);
+    expect((await s.call("POST", `/api/open/${KEY}`, { ...OPEN, amount: 5 })).status).toBe(400);
+    expect((await s.call("POST", `/api/open/${KEY}`, { ...OPEN, desc: "x".repeat(61) })).status).toBe(400);
+    expect((await s.call("POST", `/api/open/${KEY}`, { ...OPEN, desc: 1 })).status).toBe(400);
+    expect((await s.call("GET", `/api/open/${KEY}`)).status).toBe(405);
+    expect((await s.call("POST", "/api/latest", {})).status).toBe(405);
+    for (let i = 1; i <= 5; i++) await s.call("POST", `/api/open/INV-000${i}-aaaaaaaa`, OPEN);
+    expect(s.relay.opens()).toBe(3);
   });
 });

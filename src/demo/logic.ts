@@ -2,7 +2,6 @@ export type Coin = "USDT" | "USDC" | "IDRX";
 export type Status = "menunggu" | "terdeteksi" | "lunas";
 
 export const EXCHANGES = ["Indodax"] as const;
-export const SOON_EXCHANGES = ["Tokocrypto", "Pintu"] as const;
 export type Exchange = (typeof EXCHANGES)[number];
 export type Via = { method: "wallet" } | { method: "pakd"; exchange: Exchange };
 
@@ -25,7 +24,9 @@ export type Invoice = {
 export type State = { seq: number; invoices: Invoice[] };
 
 export const MERCHANT = { name: "Villa Kemuning", place: "Ubud, Bali" };
-export const BANK = "BCA ****1234";
+export const BANK = "Bank INA ****1234";
+export const FEE_RATE = 0.001;
+export const OPEN_TTL_MS = 30 * 60 * 1000;
 export const LOCK_MS = 5 * 60 * 1000;
 export const CONFIRMATIONS = 3;
 export const MIN_AMOUNT = 10_000;
@@ -36,7 +37,7 @@ export const POOL_SIZE = 3;
 export const LINK_TTL_MS = 2 * 3600e3;
 const WIB = 7 * 3600 * 1000;
 const DAY = 24 * 3600 * 1000;
-const KEY = "arus-demo-merchant-v2";
+const KEY = "arus-demo-merchant-v3";
 
 export const COINS: Record<Coin, { ref: number; spread: number; networks: string[] }> = {
   USDT: { ref: 16_000, spread: 0.01, networks: ["Solana"] },
@@ -47,7 +48,14 @@ export const COIN_LIST = Object.keys(COINS) as Coin[];
 export const LOGO: Record<string, string> = { USDT: "/logos/usdt.svg", USDC: "/logos/usdc.svg", IDRX: "/logos/idrx.svg", Solana: "/logos/solana.svg", Base: "/logos/base.svg" };
 
 export const payerRate = (coin: Coin, ref: number) => ref * (1 - COINS[coin].spread);
-export const baseCents = (amount: number, coin: Coin, ref: number) => Math.round((amount / payerRate(coin, ref)) * 100);
+export const feeOf = (amount: number) => Math.round(amount * FEE_RATE);
+export const baseCents = (amount: number, coin: Coin, ref: number) => Math.round(((amount + feeOf(amount)) / payerRate(coin, ref)) * 100);
+export function quoteBreakdown(amount: number, coin: Coin, ref: number) {
+  const fee = feeOf(amount);
+  const cents = baseCents(amount, coin, ref);
+  const sold = Math.round((cents * ref) / 100);
+  return { bill: amount, fee, total: amount + fee, rate: payerRate(coin, ref), cents, sold, revenue: sold - amount };
+}
 
 const en2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const en0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -58,11 +66,7 @@ export const tokenAmount = (cents: number) => en2.format(cents / 100);
 export const crypto = (q: Pick<Quote, "cents" | "coin">) => `${tokenAmount(q.cents)} ${q.coin}`;
 export const choiceLabel = (cents: number, coin: Coin, network: string) => `${tokenAmount(cents)} ${coin} di jaringan ${network}`;
 export const STEPS = ["Token", "Jaringan", "Bayar"] as const;
-export const networkWarning = (tab: "address" | "exchange", coin: Coin, network: string) =>
-  tab === "address"
-    ? `Kirim hanya ${coin} di jaringan ${network}. Token atau jaringan yang salah bisa membuat dana hilang.`
-    : `Penarikan dari ${EXCHANGES[0]} harus ${coin} di jaringan ${network}. Jaringan lain tidak terpantau di tagihan ini.`;
-export const soonLine = () => `${SOON_EXCHANGES.join(" dan ")} segera tersedia.`;
+export const networkWarning = (coin: Coin, network: string) => `Kirim hanya ${coin} di jaringan ${network}. Token atau jaringan yang salah bisa membuat dana hilang.`;
 export const networkCount = (coin: Coin) => {
   const n = COINS[coin].networks;
   return n.length === 1 ? `Hanya jaringan ${n[0]}` : `${n.length} jaringan`;
@@ -81,11 +85,11 @@ export const longDay = (ts: number) => `${DAYS[wib(ts).getUTCDay()]}, ${dayLabel
 export const dayStart = (ts: number) => Math.floor((ts + WIB) / DAY) * DAY - WIB;
 export const sameDay = (a: number, b: number) => dayStart(a) === dayStart(b);
 
-export const INSTANT_LINE = "Rupiah dikirim ke rekening Anda secara instan setelah lunas.";
-export const transferLine = (paidAt: number) => `Ditransfer ke rekening ${BANK}, ${clock(paidAt)} WIB`;
+export const INSTANT_LINE = "Rupiah masuk ke subaccount Anda di Bank INA secara instan setelah lunas.";
+export const transferLine = (paidAt: number) => `Masuk ke subaccount ${BANK}, ${clock(paidAt)} WIB`;
 export const transferRef = (inv: Pick<Invoice, "id" | "paidAt">) => {
   const t = wib(inv.paidAt ?? 0);
-  return `BIFAST-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}-${inv.id.slice(4)}`;
+  return `INA-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}-${inv.id.slice(4)}`;
 };
 
 const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
@@ -105,21 +109,33 @@ function addressFor(seedText: string, network: string) {
   const pick = (abc: string, n: number) => Array.from({ length: n }, () => abc[Math.floor(r() * abc.length)]).join("");
   return network === "Solana" ? pick(B58, 44) : "0x" + pick("0123456789abcdef", 40);
 }
-const POOLS = new Map<string, string[]>();
-export function poolFor(network: string) {
-  if (!POOLS.has(network)) POOLS.set(network, Array.from({ length: POOL_SIZE }, (_, i) => addressFor(`pool-${i}`, network)));
-  return POOLS.get(network)!;
+export const invoiceAddress = (key: string, network: string) => addressFor(`inv:${key}`, network);
+export const invoiceRef = (key: string) => addressFor(`ref:${key}`, "Solana");
+
+const TOKENS: Record<string, Record<string, { id: string; decimals: number }>> = {
+  Solana: {
+    USDT: { id: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", decimals: 6 },
+    USDC: { id: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6 },
+    IDRX: { id: "idrxTdNftk6tYedPv2M7tCFHBVCpk5rkiNRd8yUArhr", decimals: 2 },
+  },
+  Base: {
+    USDC: { id: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6 },
+    IDRX: { id: "0x18Bc5bcC660cf2B9cE3cd51a404aFe1a0cBD3C22", decimals: 2 },
+  },
+};
+export function payRequest(q: Pick<Quote, "coin" | "network" | "cents">, key: string, invoiceId: string) {
+  const t = TOKENS[q.network][q.coin];
+  const address = invoiceAddress(key, q.network);
+  if (q.network === "Solana")
+    return `solana:${address}?amount=${(q.cents / 100).toFixed(2)}&spl-token=${t.id}&reference=${invoiceRef(key)}&label=${encodeURIComponent(MERCHANT.name)}&message=${encodeURIComponent(invoiceId)}`;
+  const units = (BigInt(q.cents) * 10n ** BigInt(t.decimals)) / 100n;
+  return `ethereum:${t.id}@8453/transfer?address=${address}&uint256=${units}`;
 }
-export const addressOf = (q: Pick<Quote, "network" | "slot">) => poolFor(q.network)[q.slot];
 const b58 = (n: number) => Array.from({ length: n }, () => B58[Math.floor(Math.random() * 58)]).join("");
 export const fakeHash = (network: string) => (network === "Solana" ? b58(88) : "0x" + hex(64));
 export const short = (s: string, a = 8, b = 6) => (s.length > a + b + 3 ? `${s.slice(0, a)}...${s.slice(-b)}` : s);
 
-export function driftRef(coin: Coin) {
-  const base = COINS[coin].ref;
-  if (coin === "IDRX") return base;
-  return base + Math.round((Math.random() * 80 - 40) / 5) * 5;
-}
+export const driftRef = (coin: Coin) => COINS[coin].ref;
 
 export const startRefs = () => Object.fromEntries(COIN_LIST.map((c) => [c, driftRef(c)])) as Record<Coin, number>;
 
@@ -146,7 +162,7 @@ export function parseVia(d: Record<string, unknown>): Via | null {
   return null;
 }
 
-export const paidFrom = (via: Via | undefined) => `Dibayar dari ${via?.method === "pakd" ? via.exchange : "wallet"}`;
+export const paidFrom = (via: Via | undefined) => `Transaksi dari ${via?.method === "pakd" ? `app PAKD (${via.exchange})` : "wallet"}`;
 
 export type PaidView = { start: number; hash: string; quote: Quote; via: Via };
 export function toPaid(d: unknown, now: number): PaidView | null {
@@ -188,6 +204,7 @@ export function encodePay(inv: Pick<Invoice, "amount" | "desc" | "token">) {
 const DEMO = "/demo";
 export const isDemoPath = (p: string) => p === DEMO || p.startsWith(`${DEMO}/`);
 export const merchantUrl = (r = "") => `${DEMO}/merchant${r ? `#/${r}` : ""}`;
+export const pakdUrl = () => `${DEMO}/pakd`;
 export const guestUrl = (inv: Pick<Invoice, "id" | "amount" | "desc" | "token">) =>
   `${DEMO}/customer/${inv.id}/${encodePay(inv)}`;
 
@@ -196,6 +213,7 @@ export function demoRoute(pathname: string, hash: string): { route: string } | {
   const h = hash.replace(/^#\/?/, "");
   if (parts[0] === "merchant") return { route: h };
   if (parts[0] === "customer") return { route: parts.join("/") };
+  if (parts[0] === "pakd") return { route: "pakd" };
   if (parts.length) return { redirect: merchantUrl() };
   const [screen, ...rest] = h.split("/");
   if (screen === "bayar") return { redirect: `${DEMO}/customer/${rest.join("/")}` };
@@ -210,11 +228,16 @@ export function decodePay(id: string, payload: string | undefined): Invoice | nu
   if (amount < MIN_AMOUNT || amount > MAX_AMOUNT) return null;
   let desc: string;
   try {
-    desc = decodeURIComponent(rest.join(".").replace(/\+/g, " ")) || "Pembayaran";
+    desc = decodeURIComponent(rest.join(".").replace(/\+/g, " ")) || "Tagihan";
   } catch {
     return null;
   }
   return { id, amount, desc, token, createdAt: 0, status: "menunggu" };
+}
+
+export function parseScan(text: string): Invoice | null {
+  const m = text.trim().match(/\/demo\/customer\/(INV-\d{4,6})\/([^/?#\s]+)$/);
+  return m ? decodePay(m[1], m[2]) : null;
 }
 
 export function resolvePayer(stored: Invoice | undefined, link: Invoice | null): { inv: Invoice | undefined; local: boolean } {
@@ -349,7 +372,7 @@ export function announce(amount: number) {
   try {
     chime();
   } catch {}
-  window.setTimeout(() => speak(`Pembayaran diterima, ${terbilang(amount)} rupiah`), 600);
+  window.setTimeout(() => speak(`Tagihan lunas, ${terbilang(amount)} rupiah`), 600);
 }
 
 export type RelayResult = { status: number; data?: unknown };
@@ -377,4 +400,10 @@ async function relay(path: string, body?: unknown): Promise<RelayResult> {
 export const relayStatus = (key: string) => relay(`status/${key}`);
 export const relayLock = (key: string, amount: number, coin: Coin, network: string, ref: number) =>
   relay(`lock/${key}`, { amount, coin, network, ref, cents: baseCents(amount, coin, ref) });
+export const relayOpen = (inv: Pick<Invoice, "id" | "token" | "amount" | "desc">) => relay(`open/${relayKey(inv)}`, { amount: inv.amount, desc: inv.desc });
+export const relayLatest = () => relay("latest");
+export function toOpen(d: unknown): Invoice | null {
+  if (!isObj(d) || typeof d.id !== "string" || typeof d.token !== "string" || typeof d.amount !== "number" || typeof d.desc !== "string") return null;
+  return decodePay(d.id, `${d.amount.toString(36)}.${d.token}.${encodeURIComponent(d.desc)}`);
+}
 export const relayPay = (key: string, hash: string, via: Via = { method: "wallet" }) => relay(`pay/${key}`, { hash, ...via });
