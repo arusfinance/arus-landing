@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   invoiceAddress,
   invoiceRef,
@@ -368,19 +369,19 @@ describe("checkout choice", () => {
 
 describe("rupiah transfer", () => {
   const paidAt = Date.UTC(2026, 11, 6, 7, 3);
-  test("rupiah lands in the merchant subaccount at Bank INA per invoice right after it is paid", () => {
-    expect(INSTANT_LINE).toBe("Rupiah masuk ke subaccount Anda di Bank INA secara instan setelah lunas.");
-    expect(transferLine(paidAt)).toBe("Masuk ke subaccount Bank INA ****1234, 14.03 WIB");
+  test("rupiah lands in the merchant IDR account per invoice right after it is paid", () => {
+    expect(INSTANT_LINE).toBe("Rupiah masuk ke rekening IDR Anda secara instan setelah lunas.");
+    expect(transferLine(paidAt)).toBe("Masuk ke rekening IDR ****1234, 14.03 WIB");
   });
   test("each invoice gets its own settlement reference", () => {
-    expect(transferRef({ id: "INV-0007", paidAt })).toBe("INA-2612061403-0007");
+    expect(transferRef({ id: "INV-0007", paidAt })).toBe("IDR-2612061403-0007");
     expect(transferRef({ id: "INV-0008", paidAt })).not.toBe(transferRef({ id: "INV-0007", paidAt }));
   });
 });
 
-describe("payment screen copy", () => {
-  test("three steps: token, network, payment", () => {
-    expect(STEPS).toEqual(["Token", "Jaringan", "Bayar"]);
+describe("checkout screen copy", () => {
+  test("three steps: token, network, send", () => {
+    expect(STEPS).toEqual(["Token", "Jaringan", "Kirim"]);
   });
   test("one network warning for sending from a wallet", () => {
     expect(networkWarning("USDC", "Base")).toBe("Kirim hanya USDC di jaringan Base. Token atau jaringan yang salah bisa membuat dana hilang.");
@@ -398,4 +399,22 @@ describe("logos", () => {
       expect(existsSync(`public${LOGO[n]}`)).toBe(true);
     }
   });
+});
+
+const FORBIDDEN = [/\b(bayar|membayar|pembayar|pembayaran|dibayar)\b/i, /bank ina|subaccount/i, /—/];
+const ROUTE_LITERAL = /"bayar"/g;
+
+const forbiddenHits = (src: string) =>
+  src.replace(ROUTE_LITERAL, "").split("\n").filter((line) => FORBIDDEN.some((r) => r.test(line)));
+
+describe("wording rules", () => {
+  test("scanner catches strings, JSX text and text between JSX expressions, but not the legacy route literal", () => {
+    const src = `const a = "Bayar sekarang";\n<p>{rp(x)} masuk ke subaccount {BANK}</p>\nt = \`x — y\`;\nif (screen === "bayar") relayPay(payerRate);`;
+    expect(forbiddenHits(src)).toHaveLength(3);
+  });
+  for (const f of ["logic.ts", "Demo.tsx"]) {
+    test(`${f} shows no payment words, bank names, subaccount or em-dash`, () => {
+      expect(forbiddenHits(readFileSync(join(import.meta.dir, f), "utf8"))).toEqual([]);
+    });
+  }
 });

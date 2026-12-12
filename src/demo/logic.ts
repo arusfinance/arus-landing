@@ -24,7 +24,7 @@ export type Invoice = {
 export type State = { seq: number; invoices: Invoice[] };
 
 export const MERCHANT = { name: "Villa Kemuning", place: "Ubud, Bali" };
-export const BANK = "Bank INA ****1234";
+export const BANK = "rekening IDR ****1234";
 export const FEE_RATE = 0.001;
 export const OPEN_TTL_MS = 30 * 60 * 1000;
 export const LOCK_MS = 5 * 60 * 1000;
@@ -65,7 +65,7 @@ export const rpRate = (n: number) => "Rp" + (n < 10 ? en3.format(n) : en0.format
 export const tokenAmount = (cents: number) => en2.format(cents / 100);
 export const crypto = (q: Pick<Quote, "cents" | "coin">) => `${tokenAmount(q.cents)} ${q.coin}`;
 export const choiceLabel = (cents: number, coin: Coin, network: string) => `${tokenAmount(cents)} ${coin} di jaringan ${network}`;
-export const STEPS = ["Token", "Jaringan", "Bayar"] as const;
+export const STEPS = ["Token", "Jaringan", "Kirim"] as const;
 export const networkWarning = (coin: Coin, network: string) => `Kirim hanya ${coin} di jaringan ${network}. Token atau jaringan yang salah bisa membuat dana hilang.`;
 export const networkCount = (coin: Coin) => {
   const n = COINS[coin].networks;
@@ -85,11 +85,11 @@ export const longDay = (ts: number) => `${DAYS[wib(ts).getUTCDay()]}, ${dayLabel
 export const dayStart = (ts: number) => Math.floor((ts + WIB) / DAY) * DAY - WIB;
 export const sameDay = (a: number, b: number) => dayStart(a) === dayStart(b);
 
-export const INSTANT_LINE = "Rupiah masuk ke subaccount Anda di Bank INA secara instan setelah lunas.";
-export const transferLine = (paidAt: number) => `Masuk ke subaccount ${BANK}, ${clock(paidAt)} WIB`;
+export const INSTANT_LINE = "Rupiah masuk ke rekening IDR Anda secara instan setelah lunas.";
+export const transferLine = (paidAt: number) => `Masuk ke ${BANK}, ${clock(paidAt)} WIB`;
 export const transferRef = (inv: Pick<Invoice, "id" | "paidAt">) => {
   const t = wib(inv.paidAt ?? 0);
-  return `INA-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}-${inv.id.slice(4)}`;
+  return `IDR-${String(t.getUTCFullYear()).slice(2)}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}-${inv.id.slice(4)}`;
 };
 
 const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
