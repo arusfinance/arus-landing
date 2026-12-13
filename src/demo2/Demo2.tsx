@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import qrcode from "qrcode-generator";
 import {
   Armchair,
   ArrowRight,
@@ -8,6 +9,7 @@ import {
   CircleCheck,
   Clock,
   Coffee,
+  Copy,
   CreditCard,
   Frame,
   Lamp,
@@ -28,23 +30,31 @@ import {
   Truck,
   User,
   Wallet,
+  Webhook,
 } from "lucide-react";
 import { clock, fakeHash, longDay, rp, short, tokenAmount } from "../demo/logic";
 import {
   BUYER,
   COIN2,
   LOCK2_MS,
+  METHOD_FROM,
+  METHOD_LABEL,
   NETWORKS2,
   ORDER_ID,
   PRODUCTS,
+  SEED_LAST_VW,
   SITES,
   STORE,
+  VW_NOTE,
+  allocateWallet,
   cartItems,
   cartTotal,
   chainStage,
   countdown,
   dashboardRows,
   effectiveCart,
+  firstStepOf,
+  journey,
   orderQuote,
   parseStep,
   rupiahLine,
@@ -52,10 +62,13 @@ import {
   stepHash,
   tiles,
   toggleCart,
+  vwLabel,
+  vwName,
   walletAddress,
   type Network2,
   type Settled,
   type Step2,
+  type Via,
 } from "./logic2";
 
 const TOSCA = "#14B8A6";
@@ -65,21 +78,33 @@ const ICONS: Record<string, typeof Armchair> = { "kursi-santai": Armchair, "meja
 const STEP_LABEL: Record<Step2, string> = {
   toko: "Katalog produk",
   checkout: "Checkout",
-  arus: "ARUS: ringkasan pesanan",
-  login: "Masuk akun exchange",
-  pakd: "Konfirmasi transaksi",
-  onchain: "Pengiriman on-chain",
+  arus: "Checkout ARUS: pilih metode transaksi",
+  login: "Akun PAKD: masuk",
+  pakd: "Akun PAKD: konfirmasi transaksi",
+  wallet: "Wallet non-kustodian: kirim",
+  onchain: "Status transaksi",
   selesai: "Pesanan diproses",
   dashboard: "Dashboard merchant",
 };
-const ADDRESS: Record<string, string> = { toko: "rumahjati.contoh", pakd: "exchange-pakd.contoh", arus: "merchant.arus.finance" };
 const BALANCE_CENTS = 125_000;
 const DEMO_PIN = "246810";
-const ARUS_REDIRECT_MS = 8000;
+const VW = allocateWallet(SEED_LAST_VW)!;
 
 const go = (s: Step2) => {
   window.location.hash = stepHash(s);
 };
+
+function addressBar(step: Step2) {
+  if (step === "toko") return "rumahjati.contoh";
+  if (step === "checkout") return "rumahjati.contoh/checkout";
+  if (step === "selesai") return `rumahjati.contoh/pesanan/${ORDER_ID}`;
+  if (step === "arus") return `checkout.arus.finance/${ORDER_ID}`;
+  if (step === "wallet") return `checkout.arus.finance/${ORDER_ID}/wallet`;
+  if (step === "onchain") return `checkout.arus.finance/${ORDER_ID}/status`;
+  if (step === "login") return "pakd.contoh/masuk";
+  if (step === "pakd") return "pakd.contoh/konfirmasi";
+  return "merchant.arus.finance";
+}
 
 function useStep() {
   const [step, setStep] = useState<Step2>(() => parseStep(window.location.hash));
@@ -95,6 +120,7 @@ export default function Demo2() {
   const step = useStep();
   const [cart, setCart] = useState<string[]>([]);
   const [method, setMethod] = useState(false);
+  const [via, setVia] = useState<Via | null>(null);
   const [network, setNetwork] = useState<Network2>("Solana");
   const [lockUntil, setLockUntil] = useState<number | null>(null);
   const [pin, setPin] = useState("");
@@ -110,6 +136,9 @@ export default function Demo2() {
     .map((p) => p.name)
     .join(", ");
   const site = siteOf(step);
+  const left = lockUntil === null ? LOCK2_MS : lockUntil - now;
+  const relock = () => setLockUntil(Date.now() + LOCK2_MS);
+  const usedVia: Via = via ?? (step === "wallet" ? "wallet" : "pakd");
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 250);
@@ -117,29 +146,27 @@ export default function Demo2() {
   }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = step === "arus" ? "Checkout ARUS" : site === "toko" ? STORE.name : site === "pakd" ? "Exchange (PAKD)" : "ARUS Merchant";
+    document.title = site === "toko" ? STORE.name : site === "arus" ? "Checkout ARUS" : step === "wallet" ? "Checkout ARUS" : site === "metode" ? "Akun PAKD" : "ARUS Merchant";
   }, [step, site]);
   useEffect(() => {
-    if (step === "pakd" && lockUntil === null) setLockUntil(Date.now() + LOCK2_MS);
+    if ((step === "arus" || step === "pakd" || step === "wallet") && lockUntil === null) relock();
     if (step === "onchain" && sentAt === null) {
       setSentAt(Date.now());
       setHash(fakeHash(network));
     }
-    if (step !== "arus") return;
-    const t = window.setTimeout(() => go("login"), ARUS_REDIRECT_MS);
-    return () => window.clearTimeout(t);
   }, [step]);
 
   const stage = sentAt === null ? null : chainStage(now - sentAt);
   useEffect(() => {
     if (!stage || sentAt === null) return;
-    if (stage.done && !settled) setSettled({ amount, network, at: Date.now(), item: itemName });
+    if (stage.webhook && !settled) setSettled({ amount, network, at: Date.now(), vw: VW, via: usedVia, item: itemName });
     if (stage.back && step === "onchain") go("selesai");
-  }, [stage?.done, stage?.back]);
+  }, [stage?.webhook, stage?.back]);
 
   const reset = () => {
     setCart([]);
     setMethod(false);
+    setVia(null);
     setNetwork("Solana");
     setLockUntil(null);
     setPin("");
@@ -148,7 +175,7 @@ export default function Demo2() {
     setSettled(null);
     go("toko");
   };
-  const confirm = () => {
+  const send = () => {
     setSentAt(Date.now());
     setHash(fakeHash(network));
     go("onchain");
@@ -157,23 +184,25 @@ export default function Demo2() {
   let body: React.ReactNode;
   if (step === "toko") body = <Catalog cart={cart} onToggle={(id) => setCart((c) => toggleCart(c, id))} onCheckout={() => go("checkout")} />;
   else if (step === "checkout") body = <Checkout order={order} method={method} onMethod={() => setMethod(true)} onNext={() => go("arus")} />;
-  else if (step === "arus") body = <ArusHandoff amount={amount} items={itemName} />;
-  else if (step === "login") body = <PakdLogin />;
-  else if (step === "pakd")
+  else if (step === "arus")
     body = (
-      <PakdConfirm
+      <ArusCheckout
         quote={quote}
+        items={itemName}
         network={network}
         onNetwork={setNetwork}
-        left={lockUntil === null ? LOCK2_MS : lockUntil - now}
-        onRelock={() => setLockUntil(Date.now() + LOCK2_MS)}
-        pin={pin}
-        onPin={() => setPin(DEMO_PIN)}
-        onConfirm={confirm}
+        left={left}
+        onRelock={relock}
+        via={via}
+        onVia={setVia}
+        onNext={() => via && go(firstStepOf(via))}
       />
     );
-  else if (step === "onchain") body = <OnChain quote={quote} network={network} hash={hash} stage={stage} />;
-  else if (step === "selesai") body = <Done order={order} amount={amount} />;
+  else if (step === "login") body = <PakdLogin />;
+  else if (step === "pakd") body = <PakdConfirm quote={quote} network={network} left={left} onRelock={relock} pin={pin} onPin={() => setPin(DEMO_PIN)} onConfirm={send} />;
+  else if (step === "wallet") body = <WalletSend quote={quote} network={network} left={left} onRelock={relock} onConfirm={send} />;
+  else if (step === "onchain") body = <OnChain quote={quote} network={network} hash={hash} stage={stage} via={usedVia} />;
+  else if (step === "selesai") body = <Done order={order} amount={amount} via={usedVia} />;
   else body = <Dashboard now={now} settled={settled} />;
 
   return (
@@ -181,7 +210,7 @@ export default function Demo2() {
       <PresenterBar step={step} onReset={reset} />
       <div className="mx-auto max-w-[1360px] px-[24px] pb-[40px] pt-[18px]">
         <div className="overflow-hidden rounded-[12px] border border-[#cfd8e0] bg-white shadow-[0_21px_55px_-21px_rgba(10,37,64,.28)]">
-          <BrowserChrome address={step === "arus" ? `checkout.arus.finance/${ORDER_ID}` : `${ADDRESS[site]}${step === "checkout" ? "/checkout" : step === "pakd" ? "/konfirmasi" : ""}`} />
+          <BrowserChrome address={addressBar(step)} />
           <div className="min-h-[760px]" data-testid={`screen-${step}`}>
             {body}
           </div>
@@ -208,7 +237,7 @@ function PresenterBar({ step, onReset }: { step: Step2; onReset: () => void }) {
                 {i > 0 && <ArrowRight className="h-4 w-4 text-[#9fb2c2]" />}
                 <button
                   onClick={() => go(s.first)}
-                  className={`flex items-center gap-[8px] rounded-full border px-[14px] py-[6px] text-[13px] ${active ? "border-blue bg-blue text-white" : "border-line text-ink hover:border-blue"}`}
+                  className={`flex items-center gap-[8px] whitespace-nowrap rounded-full border px-[14px] py-[6px] text-[13px] ${active ? "border-blue bg-blue text-white" : "border-line text-ink hover:border-blue"}`}
                   data-testid={`site-${s.id}`}
                 >
                   <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full font-mono text-[11px] ${active ? "bg-white text-blue" : "bg-paper text-mist"}`}>{i + 1}</span>
@@ -402,7 +431,7 @@ function Checkout({ order, method, onMethod, onNext }: { order: string[]; method
             Checkout
           </h1>
           <section className="rounded-[8px] border border-[#eadfce] bg-white p-[20px]">
-            <div className="text-[15px] font-medium text-[#3b2a1c]">Data pembeli dan alamat pengiriman</div>
+            <div className="text-[15px] font-medium text-[#3b2a1c]">Data penerima dan alamat pengiriman</div>
             <div className="mt-[12px] grid grid-cols-3 gap-[12px]">
               <Field label="Nama penerima" value={BUYER.name} />
               <Field label="Nomor HP" value={BUYER.phone} />
@@ -432,8 +461,8 @@ function Checkout({ order, method, onMethod, onNext }: { order: string[]; method
                 </span>
                 <Wallet className="h-5 w-5 text-blue" />
                 <span>
-                  <span className="block text-[14px] font-medium text-ink">Transaksi dengan aset kripto (ARUS)</span>
-                  <span className="block text-[12px] text-mist">Stablecoin dari exchange berizin (PAKD). {STORE.name} menerima rupiah.</span>
+                  <span className="block text-[14px] font-medium text-ink">Aset kripto (ARUS)</span>
+                  <span className="block text-[12px] text-mist">Stablecoin dari akun PAKD atau wallet non-kustodian. {STORE.name} menerima rupiah.</span>
                 </span>
                 <span className="ml-auto flex items-center gap-[4px]">
                   <img src={LOGOS.USDT} alt="USDT" className="h-[20px] w-[20px]" />
@@ -468,49 +497,157 @@ function Checkout({ order, method, onMethod, onNext }: { order: string[]; method
           <button onClick={onNext} disabled={!method} className="mt-[18px] w-full rounded-full bg-[#3b2a1c] py-[12px] text-[14px] text-white disabled:opacity-35" data-testid="checkout-next">
             Lanjutkan
           </button>
-          <p className="mt-[10px] text-[12px] text-[#9a8169]">{method ? "Anda akan diarahkan ke ARUS." : "Pilih metode transaksi untuk melanjutkan."}</p>
+          <p className="mt-[10px] text-[12px] text-[#9a8169]">{method ? "Toko mengirim order ke ARUS lewat API." : "Pilih metode transaksi untuk melanjutkan."}</p>
         </aside>
       </div>
     </div>
   );
 }
 
-function ArusHandoff({ amount, items }: { amount: number; items: string }) {
+type Q = ReturnType<typeof orderQuote>;
+
+function Qr({ text }: { text: string }) {
+  const cells = useMemo(() => {
+    const q = qrcode(0, "M");
+    q.addData(text);
+    q.make();
+    const n = q.getModuleCount();
+    const d: string[] = [];
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d.push(`M${c} ${r}h1v1h-1z`);
+    return { n, path: d.join("") };
+  }, [text]);
   return (
-    <div className="grid-bg flex min-h-[760px] items-center justify-center bg-paper p-[40px]">
-      <style>{`@keyframes d2-bar{from{width:0}to{width:100%}}`}</style>
-      <div className="w-[520px] border border-line bg-white">
-        <div className="h-[3px]" style={{ background: TOSCA }} />
-        <div className="p-[28px]">
-          <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[18px] w-auto" />
-          <h1 className="mt-[22px] text-[26px] leading-tight tracking-[-0.02em]">Transaksi dengan aset kripto</h1>
-          <p className="mt-[8px] text-[14px] leading-relaxed text-mist">
-            Pembeli mengirim stablecoin dari exchange berizin (PAKD). {STORE.name} menerima rupiah ke rekening IDR merchant.
-          </p>
-          <div className="mt-[20px] grid gap-[10px] border-y border-line py-[16px] text-[14px]">
-            <Line label="Merchant" value={STORE.name} />
-            <Line label="Nomor pesanan" value={<span className="font-mono">{ORDER_ID}</span>} />
-            <Line label="Pesanan" value={items} />
-            <div className="flex justify-between pt-[4px] text-[20px] font-medium">
-              <span>Nominal</span>
-              <span>{rp(amount)}</span>
+    <svg viewBox={`-2 -2 ${cells.n + 4} ${cells.n + 4}`} className="block h-full w-full" shapeRendering="crispEdges" role="img" aria-label="QR alamat virtual wallet on-chain" data-qr={text}>
+      <rect x={-2} y={-2} width={cells.n + 4} height={cells.n + 4} fill="#fff" />
+      <path d={cells.path} fill="#0A2540" />
+    </svg>
+  );
+}
+
+function LockBadge({ left, dark }: { left: number; dark?: boolean }) {
+  const expired = left <= 0;
+  const style = dark ? { background: expired ? "#4a1f2a" : "#0f3a3f", color: expired ? "#f0727a" : TEAL } : { background: expired ? "#fdecec" : "#effaf8", color: expired ? "#b42318" : "#0B7A70" };
+  return (
+    <span className="flex items-center gap-[6px] whitespace-nowrap rounded-full px-[12px] py-[5px] font-mono text-[12px]" style={style} data-testid="lock">
+      <Clock className="h-3.5 w-3.5" /> {expired ? "Kurs habis" : `Kurs terkunci ${countdown(left)}`}
+    </span>
+  );
+}
+
+function VwBox({ network, compact }: { network: string; compact?: boolean }) {
+  const address = walletAddress(VW, network);
+  return (
+    <div className="border border-[#a7e3da] bg-[#effaf8] px-[14px] py-[12px]" data-testid="vw">
+      <div className="flex items-center justify-between gap-[12px]">
+        <div className="text-[14px] font-medium">{vwLabel(VW)}</div>
+        <span className="font-mono text-[12px] text-mist">{short(address, 6, 6)}</span>
+      </div>
+      <div className="mt-[2px] text-[12px] text-mist">{VW_NOTE}</div>
+      {!compact && <div className="mt-[6px] text-[12px] text-mist">Dialokasikan khusus untuk transaksi ini selama kurs terkunci.</div>}
+    </div>
+  );
+}
+
+function ArusCheckout(p: { quote: Q; items: string; network: Network2; onNetwork: (n: Network2) => void; left: number; onRelock: () => void; via: Via | null; onVia: (v: Via) => void; onNext: () => void }) {
+  const { quote, network, left, via } = p;
+  const expired = left <= 0;
+  const options: { id: Via; icon: typeof Wallet; title: string; note: string }[] = [
+    { id: "pakd", icon: Landmark, title: METHOD_LABEL.pakd, note: "Masuk ke akun Anda di PAKD berizin OJK, periksa rincian, lalu konfirmasi dengan PIN. PAKD mengirim USDT on-chain." },
+    { id: "wallet", icon: Wallet, title: METHOD_LABEL.wallet, note: "Kirim USDT dari wallet milik Anda sendiri ke alamat virtual wallet on-chain. Alamat dapat disalin atau dipindai lewat QR." },
+  ];
+  return (
+    <div className="grid-bg min-h-[760px] bg-paper px-[40px] py-[32px]">
+      <div className="mx-auto grid max-w-[1120px] grid-cols-[1fr_440px] gap-[24px]">
+        <section className="border border-line bg-white" data-testid="arus-detail">
+          <div className="h-[3px]" style={{ background: TOSCA }} />
+          <div className="p-[28px]">
+            <div className="flex items-center justify-between">
+              <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[18px] w-auto" />
+              <LockBadge left={left} />
+            </div>
+            <h1 className="mt-[20px] text-[26px] leading-tight tracking-[-0.02em]">Transaksi dengan aset kripto</h1>
+            <div className="mt-[8px] flex items-center gap-[8px] text-[13px] text-mist">
+              <Webhook className="h-4 w-4 text-blue" /> Order diterima dari {STORE.name} lewat API
+            </div>
+            <div className="mt-[18px] grid gap-[9px] border-y border-line py-[16px] text-[14px]">
+              <Line label="Merchant" value={STORE.name} />
+              <Line label="Nomor pesanan" value={<span className="font-mono">{ORDER_ID}</span>} />
+              <Line label="Pesanan" value={p.items} />
+              <Line label="Nilai transaksi" value={quote.nominalText} />
+              <Line label="Fee platform" value={quote.feeText} />
+              <Line label="Total" value={quote.totalText} strong />
+              <Line label="Kurs" value={`1 ${COIN2} = ${quote.rateText}`} />
+              <div className="-mt-[6px] text-right text-[12px] text-mist">harga PAKD {quote.refText}, spread 1%</div>
+              <div className="flex items-center justify-between gap-[16px]">
+                <span>Jaringan</span>
+                <div className="flex gap-[6px]" data-testid="networks">
+                  {NETWORKS2.map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => p.onNetwork(n)}
+                      className={`flex items-center gap-[6px] border px-[12px] py-[5px] text-[13px] ${n === network ? "border-blue bg-[#f2f8fc]" : "border-line text-mist hover:border-blue"}`}
+                      data-testid={`net-${n}`}
+                    >
+                      <img src={LOGOS[n]} alt="" className="h-[14px] w-[14px]" /> {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="mt-[16px] flex items-end justify-between">
+              <div>
+                <div className="text-[12px] text-mist">Jumlah dikirim</div>
+                <div className="mt-[2px] flex items-center gap-[10px] text-[30px] font-medium tracking-[-0.02em]" data-testid="usdt-amount">
+                  <img src={LOGOS.USDT} alt="" className="h-[26px] w-[26px]" /> {quote.amountText} {COIN2}
+                </div>
+              </div>
+              <div className="text-right text-[12px] text-mist">
+                {quote.totalText} / {quote.rateText}
+                <br />
+                {STORE.name} menerima {quote.nominalText}
+              </div>
+            </div>
+            <div className="mt-[16px]">
+              <VwBox network={network} />
             </div>
           </div>
-          <div className="mt-[18px] flex items-center gap-[12px] border border-blue bg-[#f2f8fc] px-[14px] py-[12px]">
-            <Landmark className="h-5 w-5 text-blue" />
-            <div className="text-[14px]">
-              <div className="font-medium">Exchange (PAKD) berizin</div>
-              <div className="text-[12px] text-mist">Masuk ke akun exchange Anda dan konfirmasi transaksi</div>
-            </div>
+        </section>
+        <aside className="self-start border border-line bg-white p-[24px]" data-testid="via">
+          <div className="text-[18px] font-medium">Pilih metode transaksi</div>
+          <div className="mt-[4px] text-[13px] text-mist">Dua metode setara. Pilih yang paling nyaman.</div>
+          <div className="mt-[16px] grid gap-[10px]">
+            {options.map((o) => {
+              const on = via === o.id;
+              return (
+                <button
+                  key={o.id}
+                  onClick={() => p.onVia(o.id)}
+                  className={`flex gap-[14px] border px-[16px] py-[14px] text-left ${on ? "border-blue bg-[#f2f8fc] ring-1 ring-blue" : "border-line hover:border-blue"}`}
+                  data-testid={`via-${o.id}`}
+                >
+                  <span className={`mt-[2px] flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full border ${on ? "border-blue" : "border-[#b9c6d2]"}`}>
+                    {on && <span className="h-[8px] w-[8px] rounded-full bg-blue" />}
+                  </span>
+                  <o.icon className="h-5 w-5 shrink-0 text-blue" />
+                  <span>
+                    <span className="block text-[15px] font-medium">{o.title}</span>
+                    <span className="mt-[2px] block text-[12px] leading-relaxed text-mist">{o.note}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <button onClick={() => go("login")} className="mt-[20px] flex w-full items-center justify-center gap-[8px] bg-blue py-[13px] text-[15px] text-white hover:bg-blue-hi" data-testid="to-pakd">
-            Lanjut ke exchange <ArrowRight className="h-4 w-4" />
-          </button>
-          <div className="mt-[14px] h-[3px] overflow-hidden bg-grid">
-            <div className="h-full bg-blue" style={{ animation: `d2-bar ${ARUS_REDIRECT_MS}ms linear forwards` }} />
-          </div>
-          <div className="mt-[6px] text-[12px] text-mist">Mengarahkan ke exchange secara otomatis</div>
-        </div>
+          {expired ? (
+            <button onClick={p.onRelock} className="mt-[18px] w-full border border-blue py-[13px] text-[15px] text-blue" data-testid="relock">
+              Perbarui kurs
+            </button>
+          ) : (
+            <button onClick={p.onNext} disabled={!via} className="mt-[18px] flex w-full items-center justify-center gap-[8px] bg-blue py-[13px] text-[15px] text-white hover:bg-blue-hi disabled:opacity-35" data-testid="via-next">
+              Lanjutkan <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+          <p className="mt-[12px] text-[12px] leading-relaxed text-mist">Kurs dikunci 5 menit. Risiko perubahan kurs selama itu ditanggung ARUS, bukan merchant maupun pengguna.</p>
+        </aside>
       </div>
     </div>
   );
@@ -526,17 +663,17 @@ function PakdHeader({ user }: { user?: boolean }) {
     <header style={{ background: NAVY }} className="text-white">
       <div className="flex items-center gap-[30px] px-[32px] py-[14px]">
         <div className="flex items-center gap-[10px]">
-          <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[6px] font-mono text-[12px] font-medium" style={{ background: TEAL, color: NAVY }}>
-            EX
+          <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[6px]" style={{ background: TEAL, color: NAVY }}>
+            <Landmark className="h-4 w-4" />
           </span>
           <div className="leading-tight">
-            <div className="text-[15px] font-medium">Exchange (PAKD)</div>
-            <div className="text-[10px] uppercase tracking-[0.12em] text-[#8ea3c7]">PAKD berizin</div>
+            <div className="text-[15px] font-medium">Akun PAKD</div>
+            <div className="text-[10px] uppercase tracking-[0.12em] text-[#8ea3c7]">PAKD berizin OJK</div>
           </div>
         </div>
         <nav className="flex gap-[22px] text-[14px] text-[#b8c6de]">
-          {["Beranda", "Pasar", "Trading", "Dompet", "Riwayat"].map((n) => (
-            <span key={n} className={n === "Dompet" && user ? "text-white" : ""}>
+          {["Beranda", "Pasar", "Trading", "Aset", "Riwayat"].map((n) => (
+            <span key={n} className={n === "Aset" && user ? "text-white" : ""}>
               {n}
             </span>
           ))}
@@ -597,10 +734,10 @@ function PakdLogin() {
           </div>
           <h1 className="mt-[12px] text-[34px] leading-tight tracking-[-0.02em]">Masuk untuk mengonfirmasi transaksi Anda</h1>
           <p className="mt-[14px] max-w-[460px] text-[15px] leading-relaxed text-[#b8c6de]">
-            {STORE.name} meminta transaksi {ORDER_ID} lewat ARUS. Setelah masuk, periksa nominal, kurs, dan jaringan, lalu konfirmasi dengan PIN.
+            {STORE.name} meminta transaksi {ORDER_ID} lewat ARUS. Setelah masuk, periksa nominal, kurs, dan tujuan, lalu konfirmasi dengan PIN.
           </p>
           <div className="mt-[24px] flex items-center gap-[10px] text-[13px] text-[#b8c6de]">
-            <ShieldCheck className="h-5 w-5" style={{ color: TEAL }} /> Exchange berizin dan diawasi OJK
+            <ShieldCheck className="h-5 w-5" style={{ color: TEAL }} /> PAKD berizin dan diawasi OJK
           </div>
         </div>
         <div className="rounded-[10px] border p-[28px]" style={{ background: NAVY, borderColor: NAVY_3 }}>
@@ -619,8 +756,6 @@ function PakdLogin() {
   );
 }
 
-type Q = ReturnType<typeof orderQuote>;
-
 function PakdRow({ label, value, mono }: { label: string; value: React.ReactNode; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-[16px] border-b py-[11px] text-[14px]" style={{ borderColor: NAVY_3 }}>
@@ -630,15 +765,14 @@ function PakdRow({ label, value, mono }: { label: string; value: React.ReactNode
   );
 }
 
-function PakdConfirm(p: { quote: Q; network: Network2; onNetwork: (n: Network2) => void; left: number; onRelock: () => void; pin: string; onPin: () => void; onConfirm: () => void }) {
+function PakdConfirm(p: { quote: Q; network: Network2; left: number; onRelock: () => void; pin: string; onPin: () => void; onConfirm: () => void }) {
   const { quote, network, left, pin } = p;
   const expired = left <= 0;
-  const address = walletAddress(network);
   return (
     <div className="min-h-[760px]" style={{ background: NAVY_2 }}>
       <PakdHeader user />
       <div className="px-[32px] py-[24px] text-white">
-        <div className="text-[12px] text-[#8ea3c7]">Dompet / Konfirmasi transaksi</div>
+        <div className="text-[12px] text-[#8ea3c7]">Aset / Konfirmasi transaksi</div>
         <h1 className="mt-[6px] text-[24px] font-medium">Konfirmasi transaksi</h1>
         <div className="mt-[18px] grid grid-cols-[1fr_400px] gap-[24px]">
           <section className="rounded-[10px] border p-[24px]" style={{ background: NAVY, borderColor: NAVY_3 }} data-testid="pakd-detail">
@@ -646,45 +780,34 @@ function PakdConfirm(p: { quote: Q; network: Network2; onNetwork: (n: Network2) 
               <div className="flex items-center gap-[10px] text-[15px] font-medium">
                 <img src="/brand/arus-wordmark-white.svg" alt="ARUS" className="h-[12px] w-auto" /> Permintaan transaksi
               </div>
-              <span
-                className="flex items-center gap-[6px] rounded-full px-[12px] py-[5px] font-mono text-[12px]"
-                style={{ background: expired ? "#4a1f2a" : "#0f3a3f", color: expired ? "#f0727a" : TEAL }}
-                data-testid="lock"
-              >
-                <Clock className="h-3.5 w-3.5" /> {expired ? "Kurs habis" : `Kurs terkunci ${countdown(left)}`}
-              </span>
+              <LockBadge left={left} dark />
             </div>
             <div className="mt-[10px]">
               <PakdRow label="Merchant" value={STORE.name} />
               <PakdRow label="Nomor pesanan" value={ORDER_ID} mono />
-              <PakdRow label="Nominal" value={quote.nominalText} />
-              <PakdRow label="Fee platform (0.1%)" value={quote.feeText} />
+              <PakdRow label="Nilai transaksi" value={quote.nominalText} />
+              <PakdRow label="Fee platform" value={quote.feeText} />
               <PakdRow label="Total" value={quote.totalText} />
               <PakdRow label="Kurs" value={`1 ${COIN2} = ${quote.rateText}`} />
-              <div className="flex items-center justify-between gap-[16px] border-b py-[11px] text-[14px]" style={{ borderColor: NAVY_3 }}>
-                <span className="text-[#8ea3c7]">Jaringan</span>
-                <div className="flex gap-[6px]" data-testid="networks">
-                  {NETWORKS2.map((n) => (
-                    <button
-                      key={n}
-                      onClick={() => p.onNetwork(n)}
-                      className="flex items-center gap-[6px] rounded-[6px] border px-[12px] py-[5px] text-[13px]"
-                      style={n === network ? { borderColor: TEAL, background: "#0f3a3f", color: "white" } : { borderColor: NAVY_3, color: "#b8c6de" }}
-                      data-testid={`net-${n}`}
-                    >
-                      <img src={LOGOS[n]} alt="" className="h-[14px] w-[14px]" /> {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <PakdRow
+                label="Jaringan"
+                value={
+                  <span className="flex items-center gap-[6px]">
+                    <img src={LOGOS[network]} alt="" className="h-[14px] w-[14px]" /> {network}
+                  </span>
+                }
+              />
               <PakdRow
                 label="Tujuan"
                 value={
-                  <span className="flex items-center gap-[8px]">
-                    <span className="rounded-[4px] px-[8px] py-[2px] text-[12px]" style={{ background: NAVY_3 }}>
-                      Wallet ARUS
+                  <span className="block">
+                    <span className="flex items-center justify-end gap-[8px]">
+                      <span className="rounded-[4px] px-[8px] py-[2px] text-[12px]" style={{ background: NAVY_3 }}>
+                        {vwLabel(VW)}
+                      </span>
+                      <span className="font-mono text-[13px]">{short(walletAddress(VW, network), 6, 6)}</span>
                     </span>
-                    <span className="font-mono text-[13px]">{short(address, 6, 6)}</span>
+                    <span className="mt-[2px] block text-[11px] text-[#8ea3c7]">{VW_NOTE}</span>
                   </span>
                 }
               />
@@ -692,14 +815,14 @@ function PakdConfirm(p: { quote: Q; network: Network2; onNetwork: (n: Network2) 
             <div className="mt-[18px] flex items-end justify-between rounded-[8px] px-[18px] py-[16px]" style={{ background: NAVY_2 }}>
               <div>
                 <div className="text-[12px] text-[#8ea3c7]">Jumlah dikirim</div>
-                <div className="mt-[4px] flex items-center gap-[10px] text-[32px] font-medium tracking-[-0.02em]" data-testid="usdt-amount">
+                <div className="mt-[4px] flex items-center gap-[10px] text-[32px] font-medium tracking-[-0.02em]" data-testid="pakd-amount">
                   <img src={LOGOS.USDT} alt="" className="h-[28px] w-[28px]" /> {quote.amountText} {COIN2}
                 </div>
               </div>
               <div className="text-right text-[12px] text-[#8ea3c7]">
                 dari saldo {COIN2} Anda
                 <br />
-                ke wallet ARUS di jaringan {network}
+                on-chain di jaringan {network}
               </div>
             </div>
           </section>
@@ -741,7 +864,7 @@ function PakdConfirm(p: { quote: Q; network: Network2; onNetwork: (n: Network2) 
                 </button>
               )}
               <p className="mt-[12px] text-[12px] leading-relaxed text-[#8ea3c7]">
-                Exchange mengirim {COIN2} on-chain ke wallet ARUS khusus pesanan ini. ARUS menjualnya dan {STORE.name} menerima rupiah.
+                PAKD mengirim {COIN2} on-chain ke {vwName(VW)} milik ARUS. {STORE.name} menerima rupiah.
               </p>
             </div>
           </aside>
@@ -751,52 +874,153 @@ function PakdConfirm(p: { quote: Q; network: Network2; onNetwork: (n: Network2) 
   );
 }
 
-function OnChain({ quote, network, hash, stage }: { quote: Q; network: string; hash: string; stage: ReturnType<typeof chainStage> | null }) {
-  const conf = stage?.confirmations ?? 0;
+function WalletSend(p: { quote: Q; network: Network2; left: number; onRelock: () => void; onConfirm: () => void }) {
+  const { quote, network, left } = p;
+  const expired = left <= 0;
+  const address = walletAddress(VW, network);
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    navigator.clipboard?.writeText(address).catch(() => {});
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+  return (
+    <div className="grid-bg min-h-[760px] bg-paper px-[40px] py-[32px]">
+      <div className="mx-auto grid max-w-[1120px] grid-cols-[1fr_400px] gap-[24px]">
+        <section className="border border-line bg-white" data-testid="wallet-detail">
+          <div className="h-[3px]" style={{ background: TOSCA }} />
+          <div className="p-[28px]">
+            <div className="flex items-center justify-between">
+              <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[18px] w-auto" />
+              <LockBadge left={left} />
+            </div>
+            <h1 className="mt-[20px] text-[26px] leading-tight tracking-[-0.02em]">Kirim dari wallet non-kustodian</h1>
+            <p className="mt-[6px] text-[14px] text-mist">
+              Kirim tepat {quote.amountText} {COIN2} di jaringan {network} ke alamat di bawah.
+            </p>
+            <div className="mt-[18px] grid grid-cols-[1fr_168px] gap-[20px]">
+              <div className="grid content-start gap-[12px]">
+                <VwBox network={network} compact />
+                <div>
+                  <div className="text-[12px] text-mist">Alamat tujuan</div>
+                  <div className="mt-[4px] flex items-center gap-[10px] border border-line bg-paper px-[12px] py-[10px]">
+                    <span className="min-w-0 flex-1 break-all font-mono text-[13px]" data-testid="vw-address">
+                      {address}
+                    </span>
+                    <button onClick={copy} className="flex shrink-0 items-center gap-[6px] text-[12px] text-blue" data-testid="copy-address">
+                      <Copy className="h-4 w-4" /> {copied ? "Disalin" : "Salin"}
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-[10px] text-[14px]">
+                  <div className="border border-line px-[12px] py-[10px]">
+                    <div className="text-[12px] text-mist">Jumlah</div>
+                    <div className="mt-[2px] font-medium">
+                      {quote.amountText} {COIN2}
+                    </div>
+                  </div>
+                  <div className="border border-line px-[12px] py-[10px]">
+                    <div className="text-[12px] text-mist">Jaringan</div>
+                    <div className="mt-[2px] flex items-center gap-[6px] font-medium">
+                      <img src={LOGOS[network]} alt="" className="h-[14px] w-[14px]" /> {network}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="h-[168px] w-[168px] border border-line p-[6px]">
+                  <Qr text={address} />
+                </div>
+                <div className="mt-[6px] text-[11px] leading-snug text-mist">QR berisi alamat yang sama, salah satu cara mengisi alamat di wallet.</div>
+              </div>
+            </div>
+            <p className="mt-[16px] text-[12px] leading-relaxed text-mist">
+              Kirim hanya {COIN2} di jaringan {network}. Total {quote.totalText} termasuk fee platform {quote.feeText}. {STORE.name} menerima {quote.nominalText}.
+            </p>
+          </div>
+        </section>
+        <aside className="self-start rounded-[14px] border border-[#d6dde4] bg-[#fbfcfd] p-[20px] shadow-[0_12px_30px_-18px_rgba(10,37,64,.35)]" data-testid="user-wallet">
+          <div className="flex items-center gap-[10px]">
+            <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#0A2540] text-white">
+              <Wallet className="h-4 w-4" />
+            </span>
+            <div className="leading-tight">
+              <div className="text-[14px] font-medium">Wallet milik pengguna</div>
+              <div className="text-[11px] text-mist">non-kustodian, kunci dipegang pengguna</div>
+            </div>
+          </div>
+          <div className="mt-[18px] text-[12px] text-mist">Kirim {COIN2}</div>
+          <div className="mt-[8px] grid gap-[8px] text-[13px]">
+            <Line label="Ke" value={<span className="font-mono">{short(address, 6, 6)}</span>} />
+            <Line label="Jumlah" value={`${quote.amountText} ${COIN2}`} />
+            <Line label="Jaringan" value={network} />
+            <Line label="Saldo" value={`${tokenAmount(BALANCE_CENTS)} ${COIN2}`} />
+          </div>
+          {expired ? (
+            <button onClick={p.onRelock} className="mt-[18px] w-full rounded-full border border-blue py-[12px] text-[14px] text-blue" data-testid="relock">
+              Perbarui kurs
+            </button>
+          ) : (
+            <button onClick={p.onConfirm} className="mt-[18px] w-full rounded-full bg-[#0A2540] py-[12px] text-[14px] text-white" data-testid="wallet-confirm">
+              Konfirmasi transaksi
+            </button>
+          )}
+          <div className="mt-[10px] text-center text-[11px] text-mist">Tampilan wallet contoh, tanpa merek</div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function OnChain({ quote, network, hash, stage, via }: { quote: Q; network: string; hash: string; stage: ReturnType<typeof chainStage> | null; via: Via }) {
   const rows = [
-    { label: "Dikirim on-chain ke wallet ARUS", sub: `${quote.amountText} ${COIN2} di jaringan ${network}`, done: true, active: !stage?.detected },
-    { label: stage?.detected ? `Terdeteksi, ${conf} dari 3 konfirmasi` : "Menunggu terdeteksi di jaringan", sub: hash ? `Hash ${short(hash, 10, 8)}` : "", done: !!stage?.done, active: !!stage?.detected && !stage?.done },
-    { label: `Kembali ke ${STORE.name}`, sub: "Pesanan diteruskan ke toko", done: !!stage?.back, active: !!stage?.done },
+    {
+      label: stage?.received ? `${quote.amountText} ${COIN2} masuk ke ${vwName(VW)}` : `Menunggu aset masuk ke ${vwName(VW)}`,
+      sub: `Dari ${METHOD_FROM[via]}, jaringan ${network}${hash ? `, hash ${short(hash, 10, 8)}` : ""}`,
+      done: !!stage?.received,
+      active: !stage?.received,
+    },
+    { label: stage?.final ? "Konfirmasi final jaringan" : "Menunggu konfirmasi final jaringan", sub: "Tercatat on-chain, dapat ditelusuri OJK dan PPATK", done: !!stage?.final, active: !!stage?.received && !stage?.final },
+    { label: `Webhook ke ${STORE.name}: transaksi berhasil`, sub: "Pesanan diteruskan ke toko", done: !!stage?.webhook, active: !!stage?.final && !stage?.webhook },
+    { label: `Kembali ke ${STORE.name}`, sub: "", done: !!stage?.back, active: !!stage?.webhook && !stage?.back },
   ];
   return (
-    <div className="min-h-[760px]" style={{ background: NAVY_2 }}>
-      <PakdHeader user />
-      <div className="flex justify-center px-[32px] py-[56px] text-white">
-        <div className="w-[620px] rounded-[10px] border p-[28px]" style={{ background: NAVY, borderColor: NAVY_3 }} data-testid="chain">
-          <div className="text-[12px] text-[#8ea3c7]">Nomor pesanan {ORDER_ID}</div>
-          <h1 className="mt-[6px] text-[24px] font-medium">{stage?.done ? "Transaksi terkonfirmasi" : "Transaksi sedang diproses"}</h1>
+    <div className="grid-bg flex min-h-[760px] justify-center bg-paper px-[32px] py-[56px]">
+      <div className="w-[640px] self-start border border-line bg-white" data-testid="chain">
+        <div className="h-[3px]" style={{ background: TOSCA }} />
+        <div className="p-[28px]">
+          <img src="/brand/arus-wordmark-colour.svg" alt="ARUS" className="h-[16px] w-auto" />
+          <div className="mt-[18px] text-[12px] text-mist">Nomor pesanan {ORDER_ID}</div>
+          <h1 className="mt-[4px] text-[24px] font-medium tracking-[-0.02em]">{stage?.webhook ? "Transaksi berhasil" : "Transaksi sedang diproses"}</h1>
           <div className="mt-[24px] grid gap-[4px]">
             {rows.map((r, i) => (
               <div key={i} className="flex gap-[14px]">
                 <div className="flex flex-col items-center">
                   <span
                     className="flex h-[28px] w-[28px] items-center justify-center rounded-full border"
-                    style={r.done ? { background: TEAL, borderColor: TEAL, color: NAVY } : { borderColor: r.active ? TEAL : NAVY_3, color: TEAL }}
+                    style={r.done ? { background: TOSCA, borderColor: TOSCA, color: "white" } : { borderColor: r.active ? TOSCA : "#d6dde4", color: TOSCA }}
                   >
                     {r.done ? <Check className="h-4 w-4" /> : r.active ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
                   </span>
-                  {i < rows.length - 1 && <span className="my-[4px] w-px flex-1" style={{ background: NAVY_3, minHeight: 30 }} />}
+                  {i < rows.length - 1 && <span className="my-[4px] w-px flex-1 bg-line" style={{ minHeight: 26 }} />}
                 </div>
-                <div className="pb-[18px]">
-                  <div className={`text-[15px] ${r.done || r.active ? "text-white" : "text-[#8ea3c7]"}`}>{r.label}</div>
-                  {r.sub && <div className="mt-[2px] font-mono text-[12px] text-[#8ea3c7]">{r.sub}</div>}
+                <div className="pb-[16px]">
+                  <div className={`text-[15px] ${r.done || r.active ? "text-ink" : "text-mist"}`}>{r.label}</div>
+                  {r.sub && <div className="mt-[2px] font-mono text-[12px] text-mist">{r.sub}</div>}
                 </div>
               </div>
             ))}
           </div>
-          <div className="mt-[6px] grid grid-cols-3 gap-[8px]">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="h-[4px] rounded-full" style={{ background: conf >= n ? TEAL : NAVY_3 }} />
-            ))}
+          <div className="mt-[4px] border-t border-line pt-[12px] text-[12px] text-mist">
+            {vwLabel(VW)}: {VW_NOTE}.
           </div>
-          <div className="mt-[14px] text-[12px] text-[#8ea3c7]">Tujuan wallet ARUS {short(walletAddress(network), 6, 6)}</div>
         </div>
       </div>
     </div>
   );
 }
 
-function Done({ order, amount }: { order: string[]; amount: number }) {
+function Done({ order, amount, via }: { order: string[]; amount: number; via: Via }) {
   const items = cartItems(order);
   return (
     <div className="min-h-[760px] bg-[#faf6ef]">
@@ -819,7 +1043,7 @@ function Done({ order, amount }: { order: string[]; amount: number }) {
             {items.map((p) => (
               <Line key={p.id} label={p.name} value={rp(p.price)} />
             ))}
-            <Line label="Metode" value="Aset kripto lewat ARUS" />
+            <Line label="Metode" value={`Aset kripto lewat ARUS (${METHOD_FROM[via]})`} />
             <div className="mt-[4px] flex justify-between border-t border-[#eadfce] pt-[10px] text-[18px] font-medium text-[#3b2a1c]">
               <span>Total</span>
               <span>{rp(amount)}</span>
@@ -849,13 +1073,14 @@ function Done({ order, amount }: { order: string[]; amount: number }) {
 const MENU2 = [
   { icon: LayoutDashboard, label: "Ringkasan" },
   { icon: ReceiptText, label: "Transaksi" },
-  { icon: Landmark, label: "Settlement rupiah" },
+  { icon: Landmark, label: "Rekening IDR merchant" },
   { icon: Settings, label: "Pengaturan" },
 ];
 
 function Dashboard({ now, settled }: { now: number; settled: Settled | null }) {
   const rows = dashboardRows(now, settled);
   const t = tiles(rows);
+  const steps = settled ? journey(settled.amount, settled.vw, settled.via) : [];
   return (
     <div className="flex min-h-[760px] bg-paper">
       <aside className="w-[208px] shrink-0 border-r border-line bg-white">
@@ -868,7 +1093,7 @@ function Dashboard({ now, settled }: { now: number; settled: Settled | null }) {
         <nav className="mt-[12px] grid gap-[2px] px-[10px]">
           {MENU2.map((m, i) => (
             <div key={m.label} className={`flex items-center gap-[12px] px-[11px] py-[10px] text-[14px] ${i === 0 ? "bg-sky/50 font-medium text-ink" : "text-mist"}`}>
-              <m.icon className="h-[18px] w-[18px]" /> {m.label}
+              <m.icon className="h-[18px] w-[18px] shrink-0" /> {m.label}
             </div>
           ))}
         </nav>
@@ -902,13 +1127,37 @@ function Dashboard({ now, settled }: { now: number; settled: Settled | null }) {
             </div>
           ))}
         </div>
+        {settled && (
+          <div className="mt-[24px] border border-line bg-white" data-testid="journey">
+            <div className="flex items-center justify-between border-b border-line px-[20px] py-[14px]">
+              <div className="text-[15px] font-medium">Perjalanan transaksi {ORDER_ID}</div>
+              <div className="text-[12px] text-mist">
+                {vwLabel(settled.vw)}: {VW_NOTE}
+              </div>
+            </div>
+            <div className="grid grid-cols-6">
+              {steps.map((s, i) => (
+                <div key={s.label} className={`px-[16px] py-[14px] ${i ? "border-l border-line" : ""} ${i === 3 ? "bg-[#effaf8]" : ""}`}>
+                  <div className="flex items-center gap-[8px]">
+                    <span className="flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-full font-mono text-[11px] text-white" style={{ background: TOSCA }}>
+                      {i + 1}
+                    </span>
+                    <Check className="h-3.5 w-3.5 text-[#0B7A70]" />
+                  </div>
+                  <div className="mt-[8px] text-[13px] font-medium leading-snug">{s.label}</div>
+                  <div className="mt-[4px] text-[11px] leading-snug text-mist">{s.sub}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="mt-[24px] border border-line bg-white">
           <div className="border-b border-line px-[20px] py-[14px] text-[15px] font-medium">Transaksi pesanan</div>
           <table className="w-full text-left text-[14px] [&_td:first-child]:pl-[20px] [&_th:first-child]:pl-[20px] [&_td:last-child]:pr-[20px] [&_th:last-child]:pr-[20px]">
             <thead className="text-[12px] text-mist">
               <tr className="border-b border-line">
-                {["Pesanan", "Pembeli", "Produk", "Aset diterima ARUS", "Rupiah ke merchant", "Waktu", "Status"].map((h) => (
-                  <th key={h} className="whitespace-nowrap px-[12px] py-[10px] font-normal">
+                {["Pesanan", "Pengguna", "Virtual wallet on-chain", "Aset diterima ARUS", "Rupiah ke merchant", "Waktu", "Status"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-[10px] py-[10px] font-normal">
                     {h}
                   </th>
                 ))}
@@ -917,15 +1166,18 @@ function Dashboard({ now, settled }: { now: number; settled: Settled | null }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className={`border-b border-line last:border-0 ${settled && r.id === ORDER_ID ? "bg-[#f2f8fc]" : ""}`}>
-                  <td className="whitespace-nowrap px-[12px] py-[12px] font-mono text-[13px]">{r.id}</td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px]">{r.buyer}</td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px] text-mist">{r.item}</td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px] font-mono text-[13px]">
+                  <td className="whitespace-nowrap px-[10px] py-[12px] font-mono text-[13px]">{r.id}</td>
+                  <td className="whitespace-nowrap px-[10px] py-[12px]">
+                    {r.buyer}
+                    <div className="text-[12px] text-mist">{r.item}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-[10px] py-[12px] font-mono text-[13px]">#{r.vw}</td>
+                  <td className="whitespace-nowrap px-[10px] py-[12px] font-mono text-[13px]">
                     {r.amountText} <span className="text-mist">{r.network}</span>
                   </td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px] font-medium">{rp(r.amount)}</td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px] text-mist">{clock(r.at)} WIB</td>
-                  <td className="whitespace-nowrap px-[12px] py-[12px]">
+                  <td className="whitespace-nowrap px-[10px] py-[12px] font-medium">{rp(r.amount)}</td>
+                  <td className="whitespace-nowrap px-[10px] py-[12px] text-mist">{clock(r.at)} WIB</td>
+                  <td className="whitespace-nowrap px-[10px] py-[12px]">
                     <span className="inline-flex items-center gap-[6px] rounded-full border border-[#a7e3da] bg-white px-[10px] py-[3px] text-[12px] text-[#0B7A70]">
                       <Check className="h-3 w-3" /> {r.status}
                     </span>

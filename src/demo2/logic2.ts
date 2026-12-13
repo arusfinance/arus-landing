@@ -3,25 +3,28 @@ import { LOCK_MS, baseCents, clock, invoiceAddress, quoteBreakdown, rp, rpRate, 
 const BASE = "/demo2";
 export const isDemo2Path = (p: string) => p === BASE || p.startsWith(`${BASE}/`);
 
-export const STEPS2 = ["toko", "checkout", "arus", "login", "pakd", "onchain", "selesai", "dashboard"] as const;
+export const STEPS2 = ["toko", "checkout", "arus", "login", "pakd", "wallet", "onchain", "selesai", "dashboard"] as const;
 export type Step2 = (typeof STEPS2)[number];
-export type SiteId = "toko" | "pakd" | "arus";
+export type SiteId = "toko" | "arus" | "metode" | "dash";
+export type Via = "pakd" | "wallet";
 
 export const SITES: { id: SiteId; label: string; first: Step2 }[] = [
   { id: "toko", label: "Toko online", first: "toko" },
-  { id: "pakd", label: "Exchange (PAKD)", first: "login" },
-  { id: "arus", label: "Dashboard ARUS", first: "dashboard" },
+  { id: "arus", label: "Checkout ARUS", first: "arus" },
+  { id: "metode", label: "Akun PAKD atau wallet", first: "login" },
+  { id: "dash", label: "Dashboard merchant", first: "dashboard" },
 ];
 
 const SITE_OF: Record<Step2, SiteId> = {
   toko: "toko",
   checkout: "toko",
-  arus: "toko",
-  login: "pakd",
-  pakd: "pakd",
-  onchain: "pakd",
+  arus: "arus",
+  login: "metode",
+  pakd: "metode",
+  wallet: "metode",
+  onchain: "arus",
   selesai: "toko",
-  dashboard: "arus",
+  dashboard: "dash",
 };
 export const siteOf = (s: Step2) => SITE_OF[s];
 export const parseStep = (hash: string): Step2 => {
@@ -29,6 +32,9 @@ export const parseStep = (hash: string): Step2 => {
   return STEPS2.includes(h) ? h : "toko";
 };
 export const stepHash = (s: Step2) => `#/${s}`;
+export const firstStepOf = (via: Via): Step2 => (via === "pakd" ? "login" : "wallet");
+export const METHOD_LABEL: Record<Via, string> = { pakd: "Akun PAKD", wallet: "Wallet non-kustodian" };
+export const METHOD_FROM: Record<Via, string> = { pakd: "akun PAKD", wallet: "wallet non-kustodian" };
 
 export const STORE = { name: "Rumah Jati", tagline: "Furnitur kayu jati untuk rumah", city: "Jepara, Jawa Tengah" };
 export const ORDER_ID = "RJ-10482";
@@ -68,11 +74,26 @@ export function orderQuote(amount: number) {
     nominalText: rp(amount),
     feeText: rp(q.fee),
     totalText: rp(q.total),
+    refText: rp(REF2),
     rateText: rpRate(q.rate),
     amountText: tokenAmount(q.cents),
+    soldText: rp(q.sold),
   };
 }
-export const walletAddress = (network: string) => invoiceAddress(`demo2:${ORDER_ID}`, network);
+
+export const VW_POOL = 30;
+export const SEED_LAST_VW = 16;
+export function allocateWallet(last: number, busy: number[] = []): number | null {
+  for (let i = 1; i <= VW_POOL; i++) {
+    const n = ((last + i - 1) % VW_POOL) + 1;
+    if (!busy.includes(n)) return n;
+  }
+  return null;
+}
+export const vwName = (n: number) => `virtual wallet on-chain #${n}`;
+export const vwLabel = (n: number) => `Virtual wallet on-chain #${n}`;
+export const VW_NOTE = "alamat blockchain milik ARUS, bukan rekening bank";
+export const walletAddress = (n: number, network: string) => invoiceAddress(`demo2:vw:${n}`, network);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const countdown = (ms: number) => {
@@ -80,46 +101,59 @@ export const countdown = (ms: number) => {
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 };
 
-export const CHAIN = { SEND_MS: 1600, CONF_MS: 1200, BACK_MS: 1800, TOTAL: 3 };
+export const CHAIN = { IN_MS: 1600, FINAL_MS: 2400, HOOK_MS: 1200, BACK_MS: 1800 };
 export function chainStage(t: number) {
-  if (t < CHAIN.SEND_MS) return { confirmations: 0, detected: false, done: false, back: false };
-  const confirmations = Math.min(CHAIN.TOTAL, 1 + Math.floor((t - CHAIN.SEND_MS) / CHAIN.CONF_MS));
-  const doneAt = CHAIN.SEND_MS + (CHAIN.TOTAL - 1) * CHAIN.CONF_MS;
-  return { confirmations, detected: true, done: t >= doneAt, back: t >= doneAt + CHAIN.BACK_MS };
+  const inAt = CHAIN.IN_MS;
+  const finalAt = inAt + CHAIN.FINAL_MS;
+  const hookAt = finalAt + CHAIN.HOOK_MS;
+  return { received: t >= inAt, final: t >= finalAt, webhook: t >= hookAt, back: t >= hookAt + CHAIN.BACK_MS };
 }
 
-export const rupiahLine = (amount: number, at: number) => `${rp(amount)} masuk ke rekening IDR merchant, ${clock(at)} WIB`;
+export const rupiahLine = (amount: number, at: number) => `${rp(amount)} diteruskan ke rekening IDR merchant, ${clock(at)} WIB`;
 
-export type Settled = { amount: number; network: string; at: number; item?: string };
-export type Row = { id: string; buyer: string; item: string; amount: number; network: string; at: number; amountText: string; status: string };
+export function journey(amount: number, vw: number, via: Via) {
+  const q = orderQuote(amount);
+  return [
+    { label: `${q.amountText} ${COIN2} masuk ke ${vwName(vw)}`, sub: `Dikirim on-chain dari ${METHOD_FROM[via]} pengguna` },
+    { label: "Konfirmasi final jaringan", sub: "Tercatat on-chain, dapat ditelusuri OJK dan PPATK" },
+    { label: "Webhook ke toko: transaksi berhasil", sub: `Pesanan diproses oleh ${STORE.name}` },
+    { label: `Pass through: saldo virtual wallet #${vw} kembali 0 ${COIN2}`, sub: "Aset langsung diteruskan ke akun ARUS di PAKD" },
+    { label: `Dijual di PAKD ${q.soldText}`, sub: `${q.amountText} ${COIN2} x ${q.refText}` },
+    { label: `${q.nominalText} diteruskan ke rekening IDR merchant`, sub: "ARUS tidak menyimpan rupiah merchant" },
+  ];
+}
 
-const SEED: [string, string, string, number, string, number][] = [
-  ["RJ-10481", "Andi Pratama", "Meja kopi bundar", 1_350_000, "Base", 12],
-  ["RJ-10479", "Maya Lestari", "Rak buku 5 susun", 2_750_000, "Solana", 47],
-  ["RJ-10476", "Dewi Anggraini", "Nakas dua laci", 950_000, "Solana", 85],
-  ["RJ-10473", "Rizky Hidayat", "Bangku teras", 1_800_000, "Base", 140],
+export type Settled = { amount: number; network: string; at: number; vw: number; via: Via; item?: string };
+export type Row = { id: string; buyer: string; item: string; amount: number; network: string; vw: number; at: number; amountText: string; status: string };
+
+const SEED: [string, string, string, number, string, number, number][] = [
+  ["RJ-10481", "Andi Pratama", "Meja kopi bundar", 1_350_000, "Base", 16, 12],
+  ["RJ-10479", "Maya Lestari", "Rak buku 5 susun", 2_750_000, "Solana", 15, 47],
+  ["RJ-10476", "Dewi Anggraini", "Nakas dua laci", 950_000, "Solana", 14, 85],
+  ["RJ-10473", "Rizky Hidayat", "Bangku teras", 1_800_000, "Base", 13, 140],
 ];
 const usdt = (amount: number) => `${tokenAmount(baseCents(amount, COIN2, REF2))} ${COIN2}`;
-const RECEIVED = "Rupiah diterima";
+const FORWARDED = "Rupiah diteruskan";
 
 export function dashboardRows(now: number, current: Settled | null): Row[] {
-  const rows: Row[] = SEED.map(([id, buyer, item, amount, network, ago]) => ({
+  const rows: Row[] = SEED.map(([id, buyer, item, amount, network, vw, ago]) => ({
     id,
     buyer,
     item,
     amount,
     network,
+    vw,
     at: now - ago * 60e3,
     amountText: usdt(amount),
-    status: RECEIVED,
+    status: FORWARDED,
   }));
   if (!current) return rows;
-  return [{ id: ORDER_ID, buyer: BUYER.name, item: current.item ?? "Pesanan online", amount: current.amount, network: current.network, at: current.at, amountText: usdt(current.amount), status: RECEIVED }, ...rows];
+  return [{ id: ORDER_ID, buyer: BUYER.name, item: current.item ?? "Pesanan online", amount: current.amount, network: current.network, vw: current.vw, at: current.at, amountText: usdt(current.amount), status: FORWARDED }, ...rows];
 }
 
 export function tiles(rows: Row[]) {
   return [
-    { value: rp(rows.reduce((a, r) => a + r.amount, 0)), label: "Rupiah masuk ke rekening IDR hari ini" },
+    { value: rp(rows.reduce((a, r) => a + r.amount, 0)), label: "Rupiah diteruskan ke rekening IDR merchant hari ini" },
     { value: String(rows.length), label: "Transaksi dengan aset kripto" },
     { value: `0 ${COIN2}`, label: "Aset kripto disimpan merchant" },
   ];

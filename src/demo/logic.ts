@@ -25,7 +25,7 @@ export type State = { seq: number; invoices: Invoice[] };
 
 export const MERCHANT = { name: "Villa Kemuning", place: "Ubud, Bali" };
 export const BANK = "rekening IDR ****1234";
-export const FEE_RATE = 0.001;
+export const FEE = 2_500;
 export const OPEN_TTL_MS = 30 * 60 * 1000;
 export const LOCK_MS = 5 * 60 * 1000;
 export const CONFIRMATIONS = 3;
@@ -48,7 +48,7 @@ export const COIN_LIST = Object.keys(COINS) as Coin[];
 export const LOGO: Record<string, string> = { USDT: "/logos/usdt.svg", USDC: "/logos/usdc.svg", IDRX: "/logos/idrx.svg", Solana: "/logos/solana.svg", Base: "/logos/base.svg" };
 
 export const payerRate = (coin: Coin, ref: number) => ref * (1 - COINS[coin].spread);
-export const feeOf = (amount: number) => Math.round(amount * FEE_RATE);
+export const feeOf = (_amount: number) => FEE;
 export const baseCents = (amount: number, coin: Coin, ref: number) => Math.round(((amount + feeOf(amount)) / payerRate(coin, ref)) * 100);
 export function quoteBreakdown(amount: number, coin: Coin, ref: number) {
   const fee = feeOf(amount);
@@ -215,8 +215,6 @@ export function demoRoute(pathname: string, hash: string): { route: string } | {
   if (parts[0] === "customer") return { route: parts.join("/") };
   if (parts[0] === "pakd") return { route: "pakd" };
   if (parts.length) return { redirect: merchantUrl() };
-  const [screen, ...rest] = h.split("/");
-  if (screen === "bayar") return { redirect: `${DEMO}/customer/${rest.join("/")}` };
   return { redirect: merchantUrl(h) };
 }
 

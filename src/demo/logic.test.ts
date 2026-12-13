@@ -7,7 +7,7 @@ import {
   payRequest,
   feeOf,
   quoteBreakdown,
-  FEE_RATE,
+  FEE,
   LOCK_MS,
   driftRef,
   parseScan,
@@ -94,42 +94,42 @@ describe("per-invoice address", () => {
   });
 });
 
-describe("payment request in the QR", () => {
+describe("transaction request in the QR", () => {
   const K = "INV-0007-k3j9x2ab";
   test("Solana follows Solana Pay: address, amount, token mint, reference, label, invoice", () => {
-    const u = payRequest({ coin: "USDT", network: "Solana", cents: 12_639 }, K, "INV-0007");
+    const u = payRequest({ coin: "USDT", network: "Solana", cents: 12_642 }, K, "INV-0007");
     expect(u).toBe(
-      `solana:${invoiceAddress(K, "Solana")}?amount=126.39&spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&reference=${invoiceRef(K)}&label=Villa%20Kemuning&message=INV-0007`,
+      `solana:${invoiceAddress(K, "Solana")}?amount=126.42&spl-token=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&reference=${invoiceRef(K)}&label=Villa%20Kemuning&message=INV-0007`,
     );
   });
   test("Base follows EIP-681: token contract on chain 8453, transfer to the invoice address in base units", () => {
-    const u = payRequest({ coin: "USDC", network: "Base", cents: 12_639 }, K, "INV-0007");
-    expect(u).toBe(`ethereum:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913@8453/transfer?address=${invoiceAddress(K, "Base")}&uint256=126390000`);
+    const u = payRequest({ coin: "USDC", network: "Base", cents: 12_642 }, K, "INV-0007");
+    expect(u).toBe(`ethereum:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913@8453/transfer?address=${invoiceAddress(K, "Base")}&uint256=126420000`);
   });
 });
 
 describe("token amount", () => {
-  test("platform fee is 0.1% of the bill, paid by the payer", () => {
-    expect(FEE_RATE).toBe(0.001);
-    expect(feeOf(2_000_000)).toBe(2_000);
-    expect(feeOf(750_000)).toBe(750);
+  test("platform fee is a fixed Rp2,500 per transaction, borne by the user", () => {
+    expect(FEE).toBe(2_500);
+    expect(feeOf(2_000_000)).toBe(2_500);
+    expect(feeOf(750_000)).toBe(2_500);
   });
-  test("follows the agreed example: bill 2,000,000 + fee 2,000 at Rp15,840 is 126.39 USDT", () => {
+  test("follows the agreed example: 2,000,000 + fee 2,500 at Rp15,840 is 126.42 USDT", () => {
     expect(payerRate("USDT", 16_000)).toBe(15_840);
-    expect(baseCents(2_000_000, "USDT", 16_000)).toBe(12_639);
-    expect(tokenAmount(12_639)).toBe("126.39");
+    expect(baseCents(2_000_000, "USDT", 16_000)).toBe(12_642);
+    expect(tokenAmount(12_642)).toBe("126.42");
   });
-  test("breakdown: ARUS sells 126.39 at Indodax Rp16,000 for 2,022,240, merchant gets 2,000,000, ARUS keeps 22,240", () => {
-    expect(quoteBreakdown(2_000_000, "USDT", 16_000)).toEqual({ bill: 2_000_000, fee: 2_000, total: 2_002_000, rate: 15_840, cents: 12_639, sold: 2_022_240, revenue: 22_240 });
+  test("breakdown: ARUS sells 126.42 at Rp16,000 for 2,022,720, merchant gets 2,000,000, ARUS keeps 22,720", () => {
+    expect(quoteBreakdown(2_000_000, "USDT", 16_000)).toEqual({ bill: 2_000_000, fee: 2_500, total: 2_002_500, rate: 15_840, cents: 12_642, sold: 2_022_720, revenue: 22_720 });
   });
   test("USDC is priced like USDT", () => {
     expect(payerRate("USDC", 16_000)).toBe(15_840);
-    expect(baseCents(2_000_000, "USDC", 16_000)).toBe(12_639);
+    expect(baseCents(2_000_000, "USDC", 16_000)).toBe(12_642);
   });
   test("IDRX uses its own spread plus the same fee", () => {
     expect(payerRate("IDRX", 1)).toBeCloseTo(0.995);
-    expect(baseCents(2_000_000, "IDRX", 1)).toBe(201_206_030);
-    expect(tokenAmount(201_206_030)).toBe("2,012,060.30");
+    expect(baseCents(2_000_000, "IDRX", 1)).toBe(201_256_281);
+    expect(tokenAmount(201_256_281)).toBe("2,012,562.81");
   });
   test("the rate stays locked for 5 minutes and the reference price does not drift", () => {
     expect(LOCK_MS).toBe(300_000);
@@ -176,7 +176,7 @@ describe("pay source", () => {
     expect(parseVia({ method: "wallet" })).toEqual({ method: "wallet" });
     expect(parseVia({ method: "pakd", exchange: "Indodax" })).toEqual({ method: "pakd", exchange: "Indodax" });
   });
-  test("parseVia rejects unknown methods, missing or unknown exchanges, and an exchange on a wallet payment", () => {
+  test("parseVia rejects unknown methods, missing or unknown exchanges, and an exchange on a wallet transaction", () => {
     for (const b of [
       { method: "bank" },
       { method: "pakd" },
@@ -285,10 +285,10 @@ describe("seed", () => {
       expect(parseVia(i.via ?? {})).toEqual(i.via!);
     }
   });
-  test("paid history includes a USDT payment on Solana", () => {
+  test("paid history includes a USDT transaction on Solana", () => {
     expect(seed(NOW).invoices.some((i) => i.quote!.coin === "USDT" && i.quote!.network === "Solana")).toBe(true);
   });
-  test("paid history shows both wallet and exchange payments", () => {
+  test("paid history shows both wallet and exchange transactions", () => {
     const methods = new Set(seed(NOW).invoices.map((i) => paidFrom(i.via)));
     expect(methods.has("Transaksi dari wallet")).toBe(true);
     expect(methods.has("Transaksi dari app PAKD (Indodax)")).toBe(true);
@@ -321,10 +321,9 @@ describe("demo routes", () => {
   test("reads the customer page from the path", () => {
     expect(demoRoute("/demo/customer/INV-0007/abc.k3j9x2ab.x", "")).toEqual({ route: "customer/INV-0007/abc.k3j9x2ab.x" });
   });
-  test("sends /demo and unknown paths to the merchant app, old hash links to their actor", () => {
+  test("sends /demo and unknown paths to the merchant app, old hash links to the merchant app", () => {
     expect(demoRoute("/demo", "")).toEqual({ redirect: "/demo/merchant" });
     expect(demoRoute("/demo/apa", "")).toEqual({ redirect: "/demo/merchant" });
-    expect(demoRoute("/demo", "#/bayar/INV-0007/x")).toEqual({ redirect: "/demo/customer/INV-0007/x" });
     expect(demoRoute("/demo/", "#/riwayat")).toEqual({ redirect: "/demo/merchant#/riwayat" });
   });
   test("customer url survives a browser round trip with spaces, symbols and non-ascii", () => {
@@ -355,7 +354,7 @@ describe("checkout choice", () => {
     expect(networkCount("USDT")).toBe("Hanya jaringan Solana");
   });
   test("the network button names amount, token and network", () => {
-    expect(choiceLabel(baseCents(2_000_000, "USDC", 16_000), "USDC", "Base")).toBe("126.39 USDC di jaringan Base");
+    expect(choiceLabel(baseCents(2_000_000, "USDC", 16_000), "USDC", "Base")).toBe("126.42 USDC di jaringan Base");
     expect(choiceLabel(201_005, "IDRX", "Solana")).toBe("2,010.05 IDRX di jaringan Solana");
   });
   test("start refs hold one rate per coin so the button and the lock agree", () => {
@@ -401,19 +400,17 @@ describe("logos", () => {
   });
 });
 
-const FORBIDDEN = [/\b(bayar|membayar|pembayar|pembayaran|dibayar)\b/i, /bank ina|subaccount/i, /—/];
-const ROUTE_LITERAL = /"bayar"/g;
+const FORBIDDEN = [/(bayar|payment|pembeli|simulasi|purwarupa|prototype|mock-?up|testing|acquirer|\bPJT)/i, /bank ina|subaccount/i, /—/];
 
-const forbiddenHits = (src: string) =>
-  src.replace(ROUTE_LITERAL, "").split("\n").filter((line) => FORBIDDEN.some((r) => r.test(line)));
+const forbiddenHits = (src: string) => src.split("\n").filter((line) => FORBIDDEN.some((r) => r.test(line)));
 
 describe("wording rules", () => {
-  test("scanner catches strings, JSX text and text between JSX expressions, but not the legacy route literal", () => {
-    const src = `const a = "Bayar sekarang";\n<p>{rp(x)} masuk ke subaccount {BANK}</p>\nt = \`x — y\`;\nif (screen === "bayar") relayPay(payerRate);`;
-    expect(forbiddenHits(src)).toHaveLength(3);
+  test("scanner catches strings, JSX text, identifiers and text between JSX expressions", () => {
+    const src = `const a = "Bayar sekarang";\n<p>{rp(x)} masuk ke subaccount {BANK}</p>\nt = \`x — y\`;\nrunPayment();\n<b>Simulasikan</b>\nok = "Konfirmasi transaksi";`;
+    expect(forbiddenHits(src)).toHaveLength(5);
   });
   for (const f of ["logic.ts", "Demo.tsx"]) {
-    test(`${f} shows no payment words, bank names, subaccount or em-dash`, () => {
+    test(`${f} has no forbidden words, bank names, subaccount or em-dash`, () => {
       expect(forbiddenHits(readFileSync(join(import.meta.dir, f), "utf8"))).toEqual([]);
     });
   }

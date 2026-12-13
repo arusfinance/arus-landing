@@ -235,7 +235,7 @@ function settleSteps(inv: Pick<Invoice, "id" | "amount">, start: number, hash: s
           { label: "Disetujui", sub: "PIN di app PAKD, kurs terkunci", at: start, ref: `PAKD-${inv.id.slice(4)}-${hash.slice(-6).toUpperCase()}`, testid: "step-approved" },
           { label: "Terkirim on-chain", sub: "PAKD mengirim ke wallet ARUS", at: start, ref: short(hash, 10, 8), testid: "step-onchain" },
         ]
-      : [{ label: "Terkirim on-chain", sub: "Dari wallet pembeli ke wallet ARUS", at: start, ref: short(hash, 10, 8), testid: "step-onchain" }];
+      : [{ label: "Terkirim on-chain", sub: "Dari wallet pengguna ke wallet ARUS", at: start, ref: short(hash, 10, 8), testid: "step-onchain" }];
   return [
     ...first,
     { label: "Merchant diberi tahu", sub: `${MERCHANT.name}: notif suara, tagihan lunas`, at: paidAt, ref: inv.id, testid: "step-merchant" },
@@ -441,16 +441,16 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
           </button>
         </form>
         <div className="border border-line bg-white p-[21px] text-[13px]" data-testid="fee-preview">
-          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Yang dilihat pembeli (contoh USDT)</div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-mist">Yang dilihat pengguna (contoh USDT)</div>
           <Row k="Tagihan" v={rp(ex.bill)} />
-          <Row k="Fee platform 0.1%" v={rp(ex.fee)} />
+          <Row k="Fee platform" v={rp(ex.fee)} />
           <Row k="Harga Indodax" v={rpRate(COINS.USDT.ref)} />
-          <Row k="Kurs pembeli (spread 1%)" v={rpRate(ex.rate)} />
-          <Row k="Pembeli kirim" v={<b className="font-medium">{tokenAmount(ex.cents)} USDT</b>} />
+          <Row k="Kurs pengguna (spread 1%)" v={rpRate(ex.rate)} />
+          <Row k="Pengguna kirim" v={<b className="font-medium">{tokenAmount(ex.cents)} USDT</b>} />
           <div className="mt-2 border-t border-line pt-2">
             <Row k="Anda terima" v={<b className="font-medium">{rp(ex.bill)}</b>} />
           </div>
-          <p className="mt-2 text-[12px] leading-relaxed text-mist">Fee ditanggung pembeli. Kurs dikunci 5 menit, risiko kurs selama terkunci ditanggung ARUS. Rupiah masuk ke {BANK} secara instan setelah lunas.</p>
+          <p className="mt-2 text-[12px] leading-relaxed text-mist">Fee ditanggung pengguna. Kurs dikunci 5 menit, risiko kurs selama terkunci ditanggung ARUS. Rupiah masuk ke {BANK} secara instan setelah lunas.</p>
         </div>
       </div>
     </div>
@@ -529,23 +529,23 @@ function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number;
                 <RefreshCw className="h-4 w-4 animate-spin text-blue" style={{ animationDuration: "2.4s" }} /> Memantau transaksi untuk tagihan ini
               </div>
               <Row k="Anda menerima" v={rp(inv.amount)} />
-              <Row k="Fee platform 0.1% (ditanggung pembeli)" v={rp(feeOf(inv.amount))} />
+              <Row k="Fee platform (ditanggung pengguna)" v={rp(feeOf(inv.amount))} />
               <Row k="Stablecoin" v={COIN_LIST.join(", ")} />
               <Row k="Jaringan" v={[...new Set(COIN_LIST.flatMap((c) => COINS[c].networks))].join(", ")} />
               <Row k="Lewat" v="Wallet kripto, app PAKD" mono={false} />
             </Card>
             <p className="mt-[13px] text-[12px] leading-relaxed text-mist">
-              Pembeli memindai QR dengan kamera HP atau dari dalam app PAKD (contoh: Indodax). Kurs dikunci 5 menit. Rupiah masuk ke {BANK} secara instan setelah lunas.
+              Pengguna memindai QR dengan kamera HP atau dari dalam app PAKD (contoh: Indodax). Kurs dikunci 5 menit. Rupiah masuk ke {BANK} secara instan setelah lunas.
             </p>
             <div className="mt-[13px] flex flex-wrap gap-x-[21px] gap-y-1 text-[12px]">
               <a href={guestUrl(inv)} target="_blank" rel="noreferrer" className="text-blue underline" data-testid="open-checkout">
-                Buka checkout pembeli
+                Buka checkout pengguna
               </a>
               <a href={pakdUrl()} target="_blank" rel="noreferrer" className="text-blue underline" data-testid="open-pakd">
                 Buka app PAKD contoh
               </a>
               <button onClick={() => simulate(inv.id)} className="font-mono text-[11px] text-line hover:text-mist" data-testid="simulate">
-                Simulasikan transaksi
+                Jalankan transaksi contoh
               </button>
             </div>
           </div>
@@ -621,7 +621,7 @@ function Paid({ inv }: { inv: Invoice }) {
       <div className="px-[21px] py-[8px]">
         <Row k="Diterima ARUS" v={<span data-testid="merchant-crypto">{crypto(q)}</span>} />
         <Row k="Jaringan" v={<span data-testid="merchant-network">{q.network}</span>} />
-        <Row k="Kurs pembeli" v={rpRate(payerRate(q.coin, q.ref))} />
+        <Row k="Kurs pengguna" v={rpRate(payerRate(q.coin, q.ref))} />
         <Row
           k="Hash transaksi"
           v={
@@ -736,7 +736,7 @@ function Report({ state, toast }: { state: State; toast: (m: string) => void }) 
         title="Laporan"
         sub="Rekap harian tagihan lunas dan rupiah yang masuk."
         right={
-          <button onClick={() => toast("Ekspor belum tersedia di simulasi.")} className="flex items-center gap-2 border border-ink bg-white px-[18px] py-[10px] text-[14px]" data-testid="export">
+          <button onClick={() => toast("Ekspor belum tersedia di demo.")} className="flex items-center gap-2 border border-ink bg-white px-[18px] py-[10px] text-[14px]" data-testid="export">
             <Download className="h-4 w-4" /> Ekspor CSV
           </button>
         }
@@ -1124,7 +1124,7 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
         <div className="mt-[13px] border border-line">
           {onNetwork
             ? COINS[coin].networks.map((n) => (
-                <ListRow key={n} title={n} sub="Fee platform 0.1% sudah termasuk" selected={network === n} testid="pick-network" data={{ network: n }} disabled={phase === "locking"} onClick={() => setNetwork(n)} />
+                <ListRow key={n} title={n} sub="Fee platform Rp2,500 sudah termasuk" selected={network === n} testid="pick-network" data={{ network: n }} disabled={phase === "locking"} onClick={() => setNetwork(n)} />
               ))
             : COIN_LIST.map((c) => (
                 <ListRow
@@ -1158,7 +1158,7 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
       <>
         {price}
         <div className="-mt-[6px] pb-[8px] text-right text-[12px] text-mist" data-testid="payer-fee-line">
-          + fee platform 0.1% {rp(feeOf(inv.amount))}, ditanggung pembeli
+          + fee platform {rp(feeOf(inv.amount))}, ditanggung pengguna
         </div>
         <ChoiceCard
           coin={coin}
@@ -1223,10 +1223,10 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
           </div>
           <div className="hidden" data-testid="pay-request" data-request={request} />
           <button onClick={() => pay(WALLET)} disabled={phase !== "ready"} className="mt-[13px] flex min-h-11 w-full items-center justify-center gap-2 border border-ink bg-white py-[10px] text-[15px] text-ink disabled:opacity-60" data-testid="pay">
-            {phase === "paying" ? "Mengirim..." : "Simulasikan kiriman dari wallet"}
+            {phase === "paying" ? "Mengirim..." : "Kirim dari wallet (contoh)"}
           </button>
           <p className="mt-[6px] text-[11px] leading-snug text-mist" data-testid="pay-note">
-            Di layanan nyata, pembeli mengirim dari aplikasi wallet sendiri.
+            Di layanan nyata, pengguna mengirim dari aplikasi wallet sendiri.
           </p>
         </div>
       );
@@ -1253,7 +1253,7 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
       <>
         {!expired && (
           <div className="pb-[4px]" data-testid="payer-quote">
-            <Row k="Fee platform 0.1%" v={<span data-testid="payer-fee">{rp(bd.fee)}</span>} />
+            <Row k="Fee platform" v={<span data-testid="payer-fee">{rp(bd.fee)}</span>} />
             <Row k={`Kurs terkunci 1 ${q.coin}`} v={<span data-testid="payer-rate">{rpRate(bd.rate)}</span>} />
             <Row k="Anda kirim" v={<b className="font-medium">{crypto(q)}</b>} />
           </div>
@@ -1450,7 +1450,7 @@ function PakdApp({ now, toast }: { now: number; toast: (m: string) => void }) {
           </div>
         </div>
       </div>
-      <div className="rounded-full bg-white/10 px-[10px] py-[3px] text-[10px] text-white/80">Simulasi app exchange</div>
+      <div className="rounded-full bg-white/10 px-[10px] py-[3px] text-[10px] text-white/80">Contoh app exchange</div>
     </header>
   );
 
@@ -1510,7 +1510,7 @@ function PakdApp({ now, toast }: { now: number; toast: (m: string) => void }) {
           <ScanLine className="absolute h-10 w-10 text-white/40" />
           <div className="absolute inset-x-0 bottom-[14px] text-center text-[12px] text-white/70">Arahkan kamera ke QR tagihan ARUS</div>
         </div>
-        <div className="mt-[14px] text-[12px] font-semibold text-[#3F4650]">Simulasi pindai</div>
+        <div className="mt-[14px] text-[12px] font-semibold text-[#3F4650]">Pindai contoh</div>
         {latest ? (
           <button onClick={() => scan(latest)} disabled={busy} className="mt-[8px] flex w-full items-center gap-3 rounded-[14px] bg-white p-[14px] text-left disabled:opacity-60" data-testid="pakd-latest" data-id={latest.id}>
             <QrCode className="h-8 w-8 shrink-0" style={{ color: PAKD_INK }} />
@@ -1568,7 +1568,7 @@ function PakdApp({ now, toast }: { now: number; toast: (m: string) => void }) {
                 <Row k="Merchant" v={<span data-testid="sheet-merchant">{MERCHANT.name}</span>} mono={false} />
                 <Row k="Referensi tagihan" v={inv.id} />
                 <Row k="Tagihan" v={<span data-testid="sheet-bill">{rp(bd.bill)}</span>} />
-                <Row k="Fee platform 0.1%" v={<span data-testid="sheet-fee">{rp(bd.fee)}</span>} />
+                <Row k="Fee platform" v={<span data-testid="sheet-fee">{rp(bd.fee)}</span>} />
                 <Row k={`Kurs terkunci 1 ${quote.coin}`} v={<span data-testid="sheet-rate">{rpRate(bd.rate)}</span>} />
                 <Row k="Jaringan" v={<span className="inline-flex items-center gap-1" data-testid="sheet-network"><Logo name={quote.network} size={16} /> {quote.network}</span>} />
                 <Row k="Ke wallet ARUS" v={short(invoiceAddress(key, quote.network))} />
@@ -1768,7 +1768,7 @@ export default function Demo() {
   const current = screen === "tagihan" || payer?.local ? stored : undefined;
 
   useEffect(() => {
-    document.title = pakd ? "PAKD (simulasi)" : payer ? "Checkout ARUS (simulasi)" : "ARUS Merchant (simulasi)";
+    document.title = pakd ? "PAKD (demo)" : payer ? "Checkout ARUS (demo)" : "ARUS Merchant (demo)";
   }, [pakd, !!payer]);
 
   useEffect(() => {
@@ -1777,7 +1777,7 @@ export default function Demo() {
   }, [screen, param]);
 
   const running = useRef(new Set<string>());
-  const runPayment = useCallback(
+  const runTransaction = useCallback(
     (id: string, v: PaidView) => {
       const inv = stateRef.current.invoices.find((i) => i.id === id);
       if (!inv || inv.status !== "menunggu" || running.current.has(id)) return false;
@@ -1808,11 +1808,11 @@ export default function Demo() {
         const l = await relayLock(key, inv.amount, "USDC", "Base", driftRef("USDC"));
         const r = l.status === 200 ? await relayPay(key, fakeHash("Base")) : l;
         const v = (r.status === 200 || r.status === 409) && toPaid(r.data, Date.now());
-        if (v) return void runPayment(inv.id, v);
+        if (v) return void runTransaction(inv.id, v);
       } catch {}
       setMsg("Server demo tidak tersambung.");
     },
-    [runPayment],
+    [runTransaction],
   );
 
   const routeRef = useRef(route);
@@ -1834,7 +1834,7 @@ export default function Demo() {
           list.map(async (inv) => {
             const r = await relayStatus(relayKey(inv));
             const v = r.status === 200 && toPaid(r.data, Date.now());
-            if (v) runPayment(inv.id, v);
+            if (v) runTransaction(inv.id, v);
             return r.status === 200 || r.status === 404;
           }),
         );
@@ -1848,7 +1848,7 @@ export default function Demo() {
     const h = window.setInterval(tick, POLL_MS);
     tick();
     return () => window.clearInterval(h);
-  }, [runPayment]);
+  }, [runTransaction]);
 
   useEffect(() => {
     let done = false;
@@ -1901,7 +1901,7 @@ export default function Demo() {
   const actions = [
     {
       icon: Eye,
-      label: "Lihat sebagai pembeli",
+      label: "Lihat sebagai pengguna",
       run: () => {
         const inv = current ?? state.invoices.find((i) => i.status === "menunggu");
         if (!inv) return setMsg("Buat tagihan baru dulu.");
@@ -1909,7 +1909,7 @@ export default function Demo() {
       },
     },
     { icon: Smartphone, label: "Buka app PAKD contoh", run: () => nav(pakdUrl()) },
-    ...(payer || pakd ? [] : [{ icon: Zap, label: "Simulasikan transaksi", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) }]),
+    ...(payer || pakd ? [] : [{ icon: Zap, label: "Jalankan transaksi contoh", run: () => simulate(current?.status === "menunggu" ? current.id : undefined) }]),
     ...(payer ? [{ icon: Clock, label: "Habiskan kurs terkunci sekarang", run: () => window.dispatchEvent(new Event(EXPIRE)) }] : []),
     ...(payer || pakd ? [{ icon: House, label: "Kembali ke dashboard merchant", run: () => go("") }] : []),
     {
@@ -1940,8 +1940,8 @@ export default function Demo() {
           <h1 className="mt-[21px] text-[34px] leading-[1.05] tracking-[-0.03em]">{pakd ? "Transaksi pakai ARUS dari app PAKD" : "Checkout ARUS dari wallet"}</h1>
           <p className="mt-[13px] text-[15px] leading-relaxed text-mist">
             {pakd
-              ? "SDK ARUS di dalam app exchange berizin (PAKD). Pembeli memindai QR tagihan, menyetujui dengan PIN, lalu PAKD mengirim stablecoin on-chain ke wallet ARUS. Merchant menerima rupiah."
-              : "Pembeli memindai QR tagihan, memilih stablecoin dan jaringan, lalu mengirim dari wallet sendiri. Kurs dikunci 5 menit. Merchant menerima rupiah."}
+              ? "SDK ARUS di dalam app exchange berizin (PAKD). Pengguna memindai QR tagihan, menyetujui dengan PIN, lalu PAKD mengirim stablecoin on-chain ke wallet ARUS. Merchant menerima rupiah."
+              : "Pengguna memindai QR tagihan, memilih stablecoin dan jaringan, lalu mengirim dari wallet sendiri. Kurs dikunci 5 menit. Merchant menerima rupiah."}
           </p>
         </aside>
         <div className="relative mx-auto flex h-[100dvh] w-full flex-col overflow-hidden bg-paper sm:mx-0 sm:h-[min(844px,calc(100dvh-48px))] sm:w-[390px] sm:shrink-0 sm:rounded-[44px] sm:border-[10px] sm:border-ink sm:shadow-[0_34px_89px_-21px_rgba(10,37,64,.45)]">
