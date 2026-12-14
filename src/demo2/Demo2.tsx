@@ -646,7 +646,7 @@ function ArusCheckout(p: { quote: Q; items: string; network: Network2; onNetwork
               Lanjutkan <ArrowRight className="h-4 w-4" />
             </button>
           )}
-          <p className="mt-[12px] text-[12px] leading-relaxed text-mist">Kurs dikunci 5 menit. Risiko perubahan kurs selama itu ditanggung ARUS, bukan merchant maupun pengguna.</p>
+          <p className="mt-[12px] text-[12px] leading-relaxed text-mist">Kurs dikunci selama periode transaksi. Risiko perubahan kurs selama itu ditanggung ARUS, bukan merchant maupun pengguna.</p>
         </aside>
       </div>
     </div>

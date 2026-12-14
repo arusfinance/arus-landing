@@ -450,7 +450,7 @@ function NewInvoice({ onCreate }: { onCreate: (amount: number, desc: string) => 
           <div className="mt-2 border-t border-line pt-2">
             <Row k="Anda terima" v={<b className="font-medium">{rp(ex.bill)}</b>} />
           </div>
-          <p className="mt-2 text-[12px] leading-relaxed text-mist">Fee ditanggung pengguna. Kurs dikunci 5 menit, risiko kurs selama terkunci ditanggung ARUS. Rupiah masuk ke {BANK} secara instan setelah lunas.</p>
+          <p className="mt-2 text-[12px] leading-relaxed text-mist">Fee ditanggung pengguna. Kurs dikunci selama periode transaksi, risiko kurs selama terkunci ditanggung ARUS. Rupiah masuk ke {BANK} secara instan setelah lunas.</p>
         </div>
       </div>
     </div>
@@ -535,7 +535,7 @@ function InvoiceView({ inv, now, simulate, toast }: { inv: Invoice; now: number;
               <Row k="Lewat" v="Wallet kripto, app PAKD" mono={false} />
             </Card>
             <p className="mt-[13px] text-[12px] leading-relaxed text-mist">
-              Pengguna memindai QR dengan kamera HP atau dari dalam app PAKD (contoh: Indodax). Kurs dikunci 5 menit. Rupiah masuk ke {BANK} secara instan setelah lunas.
+              Pengguna memindai QR dengan kamera HP atau dari dalam app PAKD (contoh: Indodax). Kurs dikunci selama periode transaksi. Rupiah masuk ke {BANK} secara instan setelah lunas.
             </p>
             <div className="mt-[13px] flex flex-wrap gap-x-[21px] gap-y-1 text-[12px]">
               <a href={guestUrl(inv)} target="_blank" rel="noreferrer" className="text-blue underline" data-testid="open-checkout">
@@ -1150,7 +1150,7 @@ function PayerPage({ inv, local, now, toast, onPanel, onTop }: { inv?: Invoice; 
             {coin} hanya tersedia di jaringan {COINS[coin].networks[0]} untuk tagihan ini.
           </p>
         )}
-        {onNetwork && <p className="mt-[10px] text-[12px] leading-snug text-mist">Kurs dikunci 5 menit setelah Anda menekan tombol di bawah.</p>}
+        {onNetwork && <p className="mt-[10px] text-[12px] leading-snug text-mist">Kurs dikunci selama periode transaksi, mulai saat Anda menekan tombol di bawah.</p>}
       </>
     );
     const ready = onNetwork && !!network;
@@ -1941,7 +1941,7 @@ export default function Demo() {
           <p className="mt-[13px] text-[15px] leading-relaxed text-mist">
             {pakd
               ? "SDK ARUS di dalam app exchange berizin (PAKD). Pengguna memindai QR tagihan, menyetujui dengan PIN, lalu PAKD mengirim stablecoin on-chain ke wallet ARUS. Merchant menerima rupiah."
-              : "Pengguna memindai QR tagihan, memilih stablecoin dan jaringan, lalu mengirim dari wallet sendiri. Kurs dikunci 5 menit. Merchant menerima rupiah."}
+              : "Pengguna memindai QR tagihan, memilih stablecoin dan jaringan, lalu mengirim dari wallet sendiri. Kurs dikunci selama periode transaksi. Merchant menerima rupiah."}
           </p>
         </aside>
         <div className="relative mx-auto flex h-[100dvh] w-full flex-col overflow-hidden bg-paper sm:mx-0 sm:h-[min(844px,calc(100dvh-48px))] sm:w-[390px] sm:shrink-0 sm:rounded-[44px] sm:border-[10px] sm:border-ink sm:shadow-[0_34px_89px_-21px_rgba(10,37,64,.45)]">
